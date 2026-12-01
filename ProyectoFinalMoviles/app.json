@@ -1,0 +1,38 @@
+{
+  "expo": {
+    "name": "El Camarón Crudo",
+    "slug": "camaron-crudo-app",
+    "version": "1.0.0",
+    "scheme": "camaroncrudo",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "icon": "./assets/app-icon.png",
+    "backgroundColor": "#1C1D21",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.camaroncrudo.app"
+    },
+    "android": {
+      "package": "com.camaroncrudo.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#1C1D21"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-status-bar",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "La app usa tus fotos para subir la imagen de un platillo o producto."
+        }
+      ]
+    ],
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/favicon.png"
+    }
+  }
+}

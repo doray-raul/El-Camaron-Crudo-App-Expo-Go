@@ -1,0 +1,1242 @@
+{
+  "info": {
+    "name": "El Camarón Crudo - API REST",
+    "description": "API de Django REST Framework que consume la app móvil (Expo).\n\n1. Ejecuta \"POST /login/\" (guarda el token automáticamente).\n2. Para probar como administrador cambia el body a admin / admin12345.\n\nAutenticación: header \"Authorization: Token <token>\".",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:8000/api"
+    },
+    {
+      "key": "token",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Autenticación",
+      "item": [
+        {
+          "name": "POST /register/",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Crea una cuenta de cliente y devuelve su token.\n\nAcceso: Público",
+            "url": {
+              "raw": "{{base_url}}/register/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "register"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"nuevo_cliente\",\n  \"email\": \"nuevo@correo.com\",\n  \"password\": \"Segura12345\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST /login/",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Inicia sesión con usuario y contraseña; devuelve el token.\n\nAcceso: Público",
+            "url": {
+              "raw": "{{base_url}}/login/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"cliente\",\n  \"password\": \"cliente12345\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Guarda el token para usarlo en las demás peticiones",
+                  "const data = pm.response.json();",
+                  "if (data.token) { pm.collectionVariables.set('token', data.token); }",
+                  "pm.test('Login correcto', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /profile/",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{token}}"
+              }
+            ],
+            "description": "Datos del usuario de la sesión (incluye si es administrador).\n\nAcceso: Usuario con sesión",
+            "url": {
+              "raw": "{{base_url}}/profile/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "profile"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /logout/",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{token}}"
+              }
+            ],
+            "description": "Cierra la sesión: el token deja de funcionar.\n\nAcceso: Usuario con sesión",
+            "url": {
+              "raw": "{{base_url}}/logout/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "logout"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Menú",
+      "item": [
+        {
+          "name": "GET /menu/categories/",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Categorías del menú con el total de platillos.\n\nAcceso: Público",
+            "url": {
+              "raw": "{{base_url}}/menu/categories/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "menu",
+                "categories"
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /menu/dishes/",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Lista paginada de platillos con búsqueda, filtros (categoría, picante, precio, ingrediente) y orden.\n\nAcceso: Público",
+            "url": {
+              "raw": "{{base_url}}/menu/dishes/?search=camarón&category=Aguachiles Especiales&max_spice=2&ordering=base_price&page=1&page_size=10",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "menu",
+                "dishes"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "camarón"
+                },
+                {
+                  "key": "category",
+                  "value": "Aguachiles Especiales"
+                },
+                {
+                  "key": "max_spice",
+                  "value": "2"
+                },
+                {
+                  "key": "ordering",
+                  "value": "base_price"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "page_size",
+                  "value": "10"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /menu/dishes/1/",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Detalle: presentaciones con precio, fotos, reseñas y si es favorito.\n\nAcceso: Público",
+            "url": {
+              "raw": "{{base_url}}/menu/dishes/1/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "menu",
+                "dishes",
+                "1"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /menu/dishes/",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Crea un platillo (multipart/form-data, admite imagen de hasta 2 MB).\n\nAcceso: Administrador",
+            "url": {
+              "raw": "{{base_url}}/menu/dishes/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "menu",
+                "dishes"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Tostada de atún\",\n  \"description\": \"Atún fresco\",\n  \"category_id\": 1,\n  \"spice\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "PATCH /menu/dishes/1/",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Edita un platillo (nombre, descripción, categoría, picante, imagen).\n\nAcceso: Administrador",
+            "url": {
+              "raw": "{{base_url}}/menu/dishes/1/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "menu",
+                "dishes",
+                "1"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Descripción actualizada\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "DELETE /menu/dishes/1/",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{token}}"
+              }
+            ],
+            "description": "Elimina un platillo.\n\nAcceso: Administrador",
+            "url": {
+              "raw": "{{base_url}}/menu/dishes/1/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "menu",
+                "dishes",
+                "1"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /menu/dishes/1/favorite/",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{token}}"
+              }
+            ],
+            "description": "Custom action: marca o desmarca el platillo como favorito.\n\nAcceso: Usuario con sesión",
+            "url": {
+              "raw": "{{base_url}}/menu/dishes/1/favorite/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "menu",
+                "dishes",
+                "1",
+                "favorite"
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /menu/dishes/my_favorites/",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{token}}"
+              }
+            ],
+            "description": "Custom action: favoritos del usuario (paginado).\n\nAcceso: Usuario con sesión",
+            "url": {
+              "raw": "{{base_url}}/menu/dishes/my_favorites/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "menu",
+                "dishes",
+                "my_favorites"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /menu/dishes/1/toggle_availability/",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{token}}"
+              }
+            ],
+            "description": "Custom action: oculta o muestra el platillo en el menú.\n\nAcceso: Administrador",
+            "url": {
+              "raw": "{{base_url}}/menu/dishes/1/toggle_availability/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "menu",
+                "dishes",
+                "1",
+                "toggle_availability"
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /menu/presentations/",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Presentaciones (Tostada, Tostito, 1/2 L...) con su precio.\n\nAcceso: Público",
+            "url": {
+              "raw": "{{base_url}}/menu/presentations/?dish=1",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "menu",
+                "presentations"
+              ],
+              "query": [
+                {
+                  "key": "dish",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /menu/presentations/",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Agrega una presentación con precio a un platillo.\n\nAcceso: Administrador",
+            "url": {
+              "raw": "{{base_url}}/menu/presentations/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "menu",
+                "presentations"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dish\": 1,\n  \"name\": \"Orden grande\",\n  \"price\": \"150.00\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "GET /menu/recipes/",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{token}}"
+              }
+            ],
+            "description": "Recetas: insumos que usa cada presentación.\n\nAcceso: Administrador",
+            "url": {
+              "raw": "{{base_url}}/menu/recipes/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "menu",
+                "recipes"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /menu/reviews/",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Publica una reseña (calificación 1 a 5).\n\nAcceso: Usuario con sesión",
+            "url": {
+              "raw": "{{base_url}}/menu/reviews/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "menu",
+                "reviews"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dish\": 1,\n  \"rating\": 5,\n  \"comment\": \"Muy bueno\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Tienda",
+      "item": [
+        {
+          "name": "GET /store/categories/",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Categorías de la tienda.\n\nAcceso: Público",
+            "url": {
+              "raw": "{{base_url}}/store/categories/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "store",
+                "categories"
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /store/products/",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Productos con tallas/colores, búsqueda y filtros (categoría, precio, solo con stock).\n\nAcceso: Público",
+            "url": {
+              "raw": "{{base_url}}/store/products/?search=gorra&category=Gorras&in_stock=true",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "store",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "gorra"
+                },
+                {
+                  "key": "category",
+                  "value": "Gorras"
+                },
+                {
+                  "key": "in_stock",
+                  "value": "true"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /store/products/1/",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Detalle del producto con sus variantes y fotos.\n\nAcceso: Público",
+            "url": {
+              "raw": "{{base_url}}/store/products/1/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "store",
+                "products",
+                "1"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /store/products/",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Crea un producto (multipart, con imagen).\n\nAcceso: Administrador",
+            "url": {
+              "raw": "{{base_url}}/store/products/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "store",
+                "products"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Sudadera\",\n  \"description\": \"Con logo\",\n  \"category_id\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST /store/products/1/toggle_availability/",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{token}}"
+              }
+            ],
+            "description": "Custom action: oculta o muestra el producto.\n\nAcceso: Administrador",
+            "url": {
+              "raw": "{{base_url}}/store/products/1/toggle_availability/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "store",
+                "products",
+                "1",
+                "toggle_availability"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /store/variants/",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Agrega una talla o color con SKU, precio y stock.\n\nAcceso: Administrador",
+            "url": {
+              "raw": "{{base_url}}/store/variants/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "store",
+                "variants"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"product\": 1,\n  \"name\": \"XXG\",\n  \"sku\": \"PLY-XXG\",\n  \"price\": \"270.00\",\n  \"stock\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST /store/variants/1/adjust_stock/",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Custom action: suma o resta piezas del inventario.\n\nAcceso: Administrador",
+            "url": {
+              "raw": "{{base_url}}/store/variants/1/adjust_stock/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "store",
+                "variants",
+                "1",
+                "adjust_stock"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"quantity\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "GET /store/variants/low_stock/",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{token}}"
+              }
+            ],
+            "description": "Custom action: variantes que necesitan reabastecerse.\n\nAcceso: Administrador",
+            "url": {
+              "raw": "{{base_url}}/store/variants/low_stock/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "store",
+                "variants",
+                "low_stock"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Inventario",
+      "item": [
+        {
+          "name": "GET /inventory/supplies/",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{token}}"
+              }
+            ],
+            "description": "Insumos (ingredientes, empaques, material) con filtros.\n\nAcceso: Administrador",
+            "url": {
+              "raw": "{{base_url}}/inventory/supplies/?type=ingredient&low_stock=true",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "inventory",
+                "supplies"
+              ],
+              "query": [
+                {
+                  "key": "type",
+                  "value": "ingredient"
+                },
+                {
+                  "key": "low_stock",
+                  "value": "true"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /inventory/supplies/1/stock_in/",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Custom action: entrada de insumo (compra).\n\nAcceso: Administrador",
+            "url": {
+              "raw": "{{base_url}}/inventory/supplies/1/stock_in/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "inventory",
+                "supplies",
+                "1",
+                "stock_in"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"quantity\": 5,\n  \"reason\": \"Compra\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST /inventory/supplies/1/stock_out/",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Custom action: salida de insumo (merma).\n\nAcceso: Administrador",
+            "url": {
+              "raw": "{{base_url}}/inventory/supplies/1/stock_out/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "inventory",
+                "supplies",
+                "1",
+                "stock_out"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"quantity\": 1,\n  \"reason\": \"Merma\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "POST /inventory/supplies/1/adjust/",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Custom action: ajuste por conteo físico.\n\nAcceso: Administrador",
+            "url": {
+              "raw": "{{base_url}}/inventory/supplies/1/adjust/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "inventory",
+                "supplies",
+                "1",
+                "adjust"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"quantity\": 12\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "GET /inventory/supplies/1/history/",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{token}}"
+              }
+            ],
+            "description": "Custom action: últimos movimientos del insumo.\n\nAcceso: Administrador",
+            "url": {
+              "raw": "{{base_url}}/inventory/supplies/1/history/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "inventory",
+                "supplies",
+                "1",
+                "history"
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /inventory/supplies/low_stock/",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{token}}"
+              }
+            ],
+            "description": "Custom action: insumos por debajo del mínimo.\n\nAcceso: Administrador",
+            "url": {
+              "raw": "{{base_url}}/inventory/supplies/low_stock/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "inventory",
+                "supplies",
+                "low_stock"
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /inventory/suppliers/",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{token}}"
+              }
+            ],
+            "description": "Proveedores.\n\nAcceso: Administrador",
+            "url": {
+              "raw": "{{base_url}}/inventory/suppliers/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "inventory",
+                "suppliers"
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /inventory/movements/",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{token}}"
+              }
+            ],
+            "description": "Historial de entradas, salidas y ajustes.\n\nAcceso: Administrador",
+            "url": {
+              "raw": "{{base_url}}/inventory/movements/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "inventory",
+                "movements"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Pedidos",
+      "item": [
+        {
+          "name": "POST /orders/",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Crea un pedido con comida y mercancía; valida stock y descuenta inventario.\n\nAcceso: Usuario con sesión",
+            "url": {
+              "raw": "{{base_url}}/orders/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "orders"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Sin cebolla\",\n  \"items\": [\n    {\n      \"presentation\": 1,\n      \"quantity\": 2\n    },\n    {\n      \"product_variant\": 1,\n      \"quantity\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "GET /orders/",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{token}}"
+              }
+            ],
+            "description": "Pedidos: el cliente ve solo los suyos; el admin ve todos.\n\nAcceso: Usuario con sesión",
+            "url": {
+              "raw": "{{base_url}}/orders/?status=pending",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "orders"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "pending"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /orders/1/",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{token}}"
+              }
+            ],
+            "description": "Detalle del pedido con renglones y total.\n\nAcceso: Usuario con sesión",
+            "url": {
+              "raw": "{{base_url}}/orders/1/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "orders",
+                "1"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /orders/1/cancel/",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{token}}"
+              }
+            ],
+            "description": "Custom action: cancela un pedido pendiente y regresa el stock.\n\nAcceso: Usuario con sesión",
+            "url": {
+              "raw": "{{base_url}}/orders/1/cancel/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "orders",
+                "1",
+                "cancel"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /orders/1/change_status/",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Custom action: avanza el estado (pending, preparing, ready, delivered, cancelled).\n\nAcceso: Administrador",
+            "url": {
+              "raw": "{{base_url}}/orders/1/change_status/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "orders",
+                "1",
+                "change_status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"preparing\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Administración",
+      "item": [
+        {
+          "name": "GET /stats/",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{token}}"
+              }
+            ],
+            "description": "Estadísticas: pedidos por estado, ingresos, más vendidos y alertas de stock.\n\nAcceso: Administrador",
+            "url": {
+              "raw": "{{base_url}}/stats/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "stats"
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /users/",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{token}}"
+              }
+            ],
+            "description": "Lista de usuarios.\n\nAcceso: Administrador",
+            "url": {
+              "raw": "{{base_url}}/users/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /users/3/make_admin/",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Token {{token}}"
+              }
+            ],
+            "description": "Custom action: convierte a un usuario en administrador.\n\nAcceso: Administrador",
+            "url": {
+              "raw": "{{base_url}}/users/3/make_admin/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "users",
+                "3",
+                "make_admin"
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /photos/",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Galería de fotos extra de platillos y productos (POST solo admin, multipart).\n\nAcceso: Público",
+            "url": {
+              "raw": "{{base_url}}/photos/",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "photos"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
