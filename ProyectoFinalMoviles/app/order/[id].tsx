@@ -2,6 +2,8 @@
  * FILE: app/order/[id].tsx  |  Route "/order/{id}" (order detail).
  * What it does: status progress, lines, note and total.
  * Customer: cancel while it is pending. Admin: move it to the next status or cancel it.
+ * It updates by itself when the order changes (OrderAlertsContext), so the customer sees
+ * "Preparando" -> "Listo para recoger" without leaving the screen.
  * API: GET /api/orders/{id}/, POST /api/orders/{id}/cancel/, POST /api/orders/{id}/change_status/.
  */
 import { Ionicons } from '@expo/vector-icons';
@@ -16,6 +18,7 @@ import { ConfirmModal } from '@/components/ConfirmModal';
 import { Loading, ErrorMessage } from '@/components/States';
 import { StatusBadge } from '@/components/StatusBadge';
 import { useAuth } from '@/context/AuthContext';
+import { useOrderAlerts, useOrdersChanged } from '@/context/OrderAlertsContext';
 import { useToast } from '@/context/ToastContext';
 import { colors, spacing, radius } from '@/theme';
 import { Order } from '@/types';
@@ -27,6 +30,7 @@ export default function OrderDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { isAdmin } = useAuth();
   const { showToast } = useToast();
+  const { refresh } = useOrderAlerts();
 
   const [order, setOrder] = useState<Order | null>(null);
   const [error, setError] = useState('');
@@ -49,6 +53,9 @@ export default function OrderDetailScreen() {
     }, [load]),
   );
 
+  // The status changed (for example, the kitchen started it): show it right away
+  useOrdersChanged(load);
+
   if (error) return <ErrorMessage message={error} onRetry={load} />;
   if (!order) return <Loading text="Cargando pedido..." />;
 
@@ -63,6 +70,7 @@ export default function OrderDetailScreen() {
     try {
       await changeOrderStatus(order.id, nextStatus);
       showToast(`Pedido #${order.id}: ${STATUS_INFO[nextStatus].text}`);
+      refresh(); // updates the badges and chips right away
       await load();
     } catch (e) {
       showToast(getErrorMessage(e), 'error');
@@ -81,6 +89,7 @@ export default function OrderDetailScreen() {
       else await cancelOrder(order.id);
       showToast(`El pedido #${order.id} se canceló y el inventario se regresó`);
       setConfirmCancel(false);
+      refresh(); // updates the badges and chips right away
       await load();
     } catch (e) {
       setConfirmCancel(false);

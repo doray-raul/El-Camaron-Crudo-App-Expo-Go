@@ -9,6 +9,7 @@ import { FlatList, StyleSheet, Text, View } from 'react-native';
 
 import { getErrorMessage } from '@/api/client';
 import { toggleFavorite, listFavorites } from '@/api/dishes';
+import { ConfirmModal } from '@/components/ConfirmModal';
 import { Loading, EmptyState, ErrorMessage } from '@/components/States';
 import { Paginator } from '@/components/Paginator';
 import { DishCard } from '@/components/DishCard';
@@ -28,6 +29,8 @@ export default function FavoritesScreen() {
   const [page, setPage] = useState(1);
   const [result, setResult] = useState<Page<Dish> | null>(null);
   const [error, setError] = useState('');
+  // Dish waiting for the "¿Quitar de favoritos?" confirmation
+  const [pendingRemoval, setPendingRemoval] = useState<Dish | null>(null);
 
   useEffect(() => {
     setPage(1);
@@ -61,6 +64,7 @@ export default function FavoritesScreen() {
 
   /** Removes the heart (same toggle endpoint as in the menu) and reloads the list. */
   async function removeFavorite(dish: Dish) {
+    setPendingRemoval(null);
     try {
       await toggleFavorite(dish.id);
       showToast(`${dish.name} se quitó de tus favoritos`);
@@ -76,6 +80,7 @@ export default function FavoritesScreen() {
   const totalPages = Math.max(1, Math.ceil(result.count / settings.pageSize));
 
   return (
+    <>
     <FlatList
       key={`columnas-${columns}`}
       style={styles.screen}
@@ -100,7 +105,7 @@ export default function FavoritesScreen() {
           <DishCard
             dish={item}
             onPress={() => router.push(`/dish/${item.id}`)}
-            onFavorite={() => removeFavorite(item)}
+            onFavorite={() => setPendingRemoval(item)}
           />
         </View>
       )}
@@ -122,6 +127,16 @@ export default function FavoritesScreen() {
         />
       }
     />
+    <ConfirmModal
+      visible={pendingRemoval !== null}
+      title="¿Quitar de favoritos?"
+      message={`${pendingRemoval?.name ?? ''} se quitará de tu lista de favoritos.`}
+      confirmText="Sí, quitar"
+      icon="heart-dislike-outline"
+      onConfirm={() => pendingRemoval && removeFavorite(pendingRemoval)}
+      onCancel={() => setPendingRemoval(null)}
+    />
+    </>
   );
 }
 

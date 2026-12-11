@@ -4,7 +4,6 @@ __pycache__/
 *.pyc
 db.sqlite3
 CamaronCrudo/media/
-CamaronCrudo/catalogo/
 
 # App (Expo)
 node_modules/
@@ -21,4 +20,3 @@ expo-env.d.ts
 .vscode/
 .DS_Store
 Thumbs.db
-Claude outputs/

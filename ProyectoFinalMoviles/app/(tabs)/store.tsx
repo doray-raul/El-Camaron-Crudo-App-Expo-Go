@@ -1,8 +1,11 @@
 /**
  * FILE: app/(tabs)/store.tsx  |  Route "/store" (tab "Tienda").
- * What it does: merch products with search, category chips, ordering, "solo con stock" switch and pagination.
- * The admin also sees the "Agregar producto" button (opens /product/form).
- * API: GET /api/store/products/ (listProducts), GET /api/store/categories/.
+ * What it does: merch products with search, category chips, ordering, "solo con stock" switch,
+ * "Destacados" section (featured + best sellers) and pagination.
+ * The admin also sees the "Agregar producto" button (opens /product/form) and an "Ocultar / Mostrar"
+ * button on each card.
+ * API: GET /api/store/products/ (listProducts), GET /api/store/categories/,
+ * POST /api/store/products/{id}/toggle_availability/ (admin).
  */
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
@@ -10,7 +13,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { getErrorMessage } from '@/api/client';
-import { listStoreCategories, listProducts } from '@/api/store';
+import { listStoreCategories, listProducts, toggleProductAvailability } from '@/api/store';
 import { CartBar } from '@/components/CartButton';
 import { Button } from '@/components/Button';
 import { Chip } from '@/components/Chip';
@@ -19,6 +22,7 @@ import { Paginator } from '@/components/Paginator';
 import { ProductCard } from '@/components/ProductCard';
 import { SORT_OPTIONS, useSettings } from '@/context/SettingsContext';
 import { useAuth } from '@/context/AuthContext';
+import { useToast } from '@/context/ToastContext';
 import { useColumns } from '@/hooks/useColumns';
 import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { useDebounce } from '@/hooks/useDebounce';
@@ -29,14 +33,18 @@ import { StoreCategory, Page, Product } from '@/types';
 export default function StoreScreen() {
   const { isAdmin } = useAuth();
   const { settings } = useSettings();
+  const { showToast } = useToast();
   const columns = useColumns();
 
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<string | null>(null);
   const [ordering, setOrdering] = useState(settings.defaultOrdering);
   const [inStockOnly, setInStockOnly] = useState(false);
+  const [highlightedOnly, setHighlightedOnly] = useState(false);
   const [page, setPage] = useState(1);
   const [showFilters, setShowFilters] = useState(false);
+  // Admin: product whose "Ocultar / Mostrar" button is working right now
+  const [togglingId, setTogglingId] = useState<number | null>(null);
 
   const [categories, setCategories] = useState<StoreCategory[]>([]);
   const [result, setResult] = useState<Page<Product> | null>(null);
@@ -52,7 +60,7 @@ export default function StoreScreen() {
 
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearch, category, ordering, inStockOnly, settings.pageSize]);
+  }, [debouncedSearch, category, ordering, inStockOnly, highlightedOnly, settings.pageSize]);
 
   useEffect(() => {
     listStoreCategories()
@@ -72,6 +80,7 @@ export default function StoreScreen() {
         category,
         ordering,
         inStockOnly,
+        highlightedOnly,
         page,
         pageSize: settings.pageSize,
       });
@@ -81,7 +90,7 @@ export default function StoreScreen() {
     } finally {
       if (stepNumber === lastRequest.current) setLoading(false);
     }
-  }, [debouncedSearch, category, ordering, inStockOnly, page, settings.pageSize]);
+  }, [debouncedSearch, category, ordering, inStockOnly, highlightedOnly, page, settings.pageSize]);
 
   // Pull down on the list to reload it
   const { refreshing, onRefresh } = usePullToRefresh(load);
@@ -92,16 +101,32 @@ export default function StoreScreen() {
     }, [load]),
   );
 
+  /** Admin: hides / shows a product right from the list (toggle_availability custom action). */
+  async function handleToggleVisibility(product: Product) {
+    setTogglingId(product.id);
+    try {
+      const { available } = await toggleProductAvailability(product.id);
+      showToast(available ? `${product.name} ya se muestra en la tienda` : `${product.name} quedó oculto para los clientes`);
+      await load();
+    } catch (e) {
+      showToast(getErrorMessage(e), 'error');
+    } finally {
+      setTogglingId(null);
+    }
+  }
+
   /** Back to no search, no category, all products and the default ordering of Settings. */
   function clearFilters() {
     setSearch('');
     setCategory(null);
     setOrdering(settings.defaultOrdering);
     setInStockOnly(false);
+    setHighlightedOnly(false);
   }
 
   /** How many filters of the panel are active (number shown on the "Filtros" button). */
-  const extraFilters = (ordering !== settings.defaultOrdering ? 1 : 0) + (inStockOnly ? 1 : 0);
+  const extraFilters =
+    (ordering !== settings.defaultOrdering ? 1 : 0) + (inStockOnly ? 1 : 0) + (highlightedOnly ? 1 : 0);
   const hasFilters = extraFilters > 0 || category !== null || search.trim() !== '';
   const totalPages = result ? Math.max(1, Math.ceil(result.count / settings.pageSize)) : 1;
   const filtersVisible = showFilters || extraFilters > 0;
@@ -177,6 +202,19 @@ export default function StoreScreen() {
                   thumbColor={colors.white}
                 />
               </View>
+              <Text style={styles.panelTitle}>Destacados</Text>
+              <View style={styles.options}>
+                <Chip text="Todos los productos" active={!highlightedOnly} onPress={() => setHighlightedOnly(false)} />
+                <Chip
+                  text="Solo destacados"
+                  icon="star-outline"
+                  active={highlightedOnly}
+                  onPress={() => setHighlightedOnly(true)}
+                />
+              </View>
+              <Text style={styles.panelHelp}>
+                Los que recomienda la casa y los más vendidos (esos se destacan solos).
+              </Text>
               <View style={styles.panelButtons}>
                 <Button text="Limpiar filtros" icon="refresh" variant="outline" small onPress={clearFilters} />
                 <Button text="Listo" variant="secondary" small onPress={() => setShowFilters(false)} />
@@ -204,7 +242,13 @@ export default function StoreScreen() {
             result.count > 0 ? (
               <View style={styles.summary}>
                 <Text style={styles.summaryText}>
-                  {result.count === 1 ? '1 producto' : `${result.count} productos`}
+                  {highlightedOnly
+                    ? result.count === 1
+                      ? '1 producto destacado'
+                      : `${result.count} productos destacados`
+                    : result.count === 1
+                      ? '1 producto'
+                      : `${result.count} productos`}
                 </Text>
                 {hasFilters && (
                   <Pressable onPress={clearFilters} hitSlop={6}>
@@ -216,7 +260,12 @@ export default function StoreScreen() {
           }
           renderItem={({ item }) => (
             <View style={[styles.cell, { width: `${100 / columns}%` as const }]}>
-              <ProductCard product={item} onPress={() => router.push(`/product/${item.id}`)} />
+              <ProductCard
+                product={item}
+                onPress={() => router.push(`/product/${item.id}`)}
+                onToggleVisibility={isAdmin ? () => handleToggleVisibility(item) : undefined}
+                togglingVisibility={togglingId === item.id}
+              />
             </View>
           )}
           ListEmptyComponent={
@@ -334,6 +383,10 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '800',
     color: colors.secondary,
+  },
+  panelHelp: {
+    fontSize: 12,
+    color: colors.textMuted,
   },
   options: {
     flexDirection: 'row',

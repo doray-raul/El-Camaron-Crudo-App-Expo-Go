@@ -2,28 +2,24 @@
 
 > The code and comments are in English. Texts shown to users (error messages, admin labels) stay in Spanish.
 
-## Getting started (PowerShell)
-    python -m venv .venv
-    Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
-    .\.venv\Scripts\Activate.ps1
-    pip install -r requirements.txt
+## How to run it
+
+| What | How |
+|---|---|
+| API + app on the phone | `INICIAR_EN_CELULAR.bat` in the `ProyectoFinalMoviles` folder (starts this API too) |
+| Only the API (Postman, /admin) | `powershell -ExecutionPolicy Bypass -File .\start_api.ps1` |
+| After changing `models.py` or pulling changes | Double click `ACTUALIZAR_BASE.cmd`: migrate + check + automatic test of the 10 points (`actualizar_base.log`) |
+| First time on a new PC | `powershell -ExecutionPolicy Bypass -File .\setup_environment.ps1` (creates `.venv`, installs, migrates and loads the data) |
+
+By hand (PowerShell, with the virtual environment active):
+
     python manage.py migrate
-    python manage.py seed_data
-    python manage.py load_images
+    python manage.py seed_data      # menu, store, inventory and test users (it does not duplicate)
+    python manage.py load_images    # a photo for every dish and product
     python manage.py runserver 0.0.0.0:8000
-
-Or simply, once the virtual environment exists:
-
-    powershell -ExecutionPolicy Bypass -File .\start_api.ps1
-
-`start_api.ps1` applies the migrations, loads the images and starts Django on `0.0.0.0:8000`, so the
-Expo app also works from a phone on the same Wi-Fi (it prints the address the phone uses).
+    python manage.py verify         # automatic check of the 10 points (leaves no data)
 
 API: http://127.0.0.1:8000/api/   |   Admin: http://127.0.0.1:8000/admin/
-
-Automatic check of the 10 project points (leaves no data in the database):
-
-    python manage.py verify
 
 ## Test users (created by `seed_data`)
 | Role | Username | Password |
@@ -31,13 +27,51 @@ Automatic check of the 10 project points (leaves no data in the database):
 | Admin (superuser) | admin | admin12345 |
 | Customer | cliente | cliente12345 |
 
+## Structure
+
+```
+camaron/                 Django project
+  settings.py            Configuration: apps, DRF (token, pagination, filters, errors), CORS, media, language,
+                         business rules (BEST_SELLERS_COUNT, LOW_STOCK_SERVINGS)
+  urls.py                /admin/, /api/ (includes catalog/urls.py) and the media files
+catalog/                 The only app: menu, store, inventory and orders
+  models.py              Tables and relations
+  serializers.py         JSON in / out and validations (validate_*)
+  views.py               Endpoints: ViewSets, custom actions (@action), register, profile, stats
+  urls.py                Router: which URL goes to which view
+  filters.py             ?category= ?min_price= ?highlighted= ... (django-filter)
+  permissions.py         Who can do what (IsAdminOrReadOnly...)
+  pagination.py          ?page= and ?page_size= (10 by default, 50 max)
+  services.py            Business logic: deduct / restore stock, best sellers
+  exceptions.py          Every error with the same shape {message, fields, status}
+  admin.py               How everything looks in /admin
+  migrations/            History of the database changes (do not edit by hand)
+  management/commands/   seed_data, load_images, verify (python manage.py <name>)
+  seed_images/           Merch photos used by load_images
+media/                   Uploaded photos (dishes, store, gallery)
+db.sqlite3               Database
+```
+
+## If you are asked to change something
+
+| Request | File |
+|---|---|
+| A new field in a table | `catalog/models.py`, then `python manage.py makemigrations` and `ACTUALIZAR_BASE.cmd` |
+| That the API returns or validates a field | `catalog/serializers.py` |
+| A new endpoint or custom action (`@action`) | `catalog/views.py` (its URL: `catalog/urls.py`) |
+| A new filter | `catalog/filters.py` |
+| Who can use an endpoint | `catalog/permissions.py` / `permission_classes` in `views.py` |
+| Default / max page size | `catalog/pagination.py` |
+| How it looks in /admin | `catalog/admin.py` |
+| General configuration (token, language, CORS) | `camaron/settings.py` |
+
 ## One app (`catalog`), 4 modules
 | Module | What it is | Endpoints |
 |---|---|---|
 | Menu | Food: dishes, presentations, recipes, favorites, reviews | /api/menu/... |
 | Store | T-shirts, caps, aprons, mugs, logos, shrimp for sale | /api/store/... |
 | Inventory | Materials: ingredients, packaging, merch material, suppliers | /api/inventory/... (admin) |
-| Orders | Food + merch sales; deducts stock and supplies | /api/orders/, /api/stats/ |
+| Orders | Food + merch sales; deducts stock and supplies | /api/orders/, /api/orders/summary/, /api/stats/ |
 | Gallery | Extra real photos of dishes and products | /api/photos/ |
 
 ## Professor's requirements -> where they are
@@ -51,37 +85,34 @@ Automatic check of the 10 project points (leaves no data in the database):
 | 6 | Views | views.py (ViewSets, generic views, APIView) |
 | 7 | Validations | serializers.py (validate_*), services.py (stock) |
 | 8 | File uploads (images) | Dish.image, Product.image, Photo.image (multipart, 2 MB, JPG/PNG/WEBP) |
-| 9 | Custom Action | views.py: favorite, toggle_availability, stock_in, stock_out, adjust, adjust_stock, cancel, change_status |
+| 9 | Custom Action | views.py: favorite, toggle_availability, stock_in, stock_out, adjust, adjust_stock, cancel, change_status, summary |
 | 10 | Settings | camaron/settings.py |
 
 Authentication: header `Authorization: Token <token>` (not Bearer).
 
+## Business rules
+- **Destacados**: a dish / product is highlighted when the admin features it (`featured`) or when it is one of the
+  `BEST_SELLERS_COUNT` best sellers (`services.best_seller_ids`, cancelled orders do not count). `?highlighted=true`
+  filters them and `?ordering=-highlighted,name` puts them first.
+- **"¡Quedan pocos!"** (dishes): `few_left` turned on by the admin, or the inventory covers `LOW_STOCK_SERVINGS`
+  servings or fewer (`Dish.low_stock` in models.py).
+- **"¡Últimas piezas!"** (store): every size with stock is at its `min_stock` or below (`Product.low_stock`).
+
 ## Images of dishes and products
 `python manage.py load_images` puts a photo on every dish and store product (it also runs at the end of `seed_data`):
 
-- Food: real photos from Wikimedia Commons with free licenses (CC0 / CC BY / CC BY-SA). They are downloaded once,
-  cropped to 4:3 and reduced to 1200x900, and saved in `media/dishes/` and `media/store/`. Some dishes also get extra
-  gallery photos (`media/gallery/`). Credits: `media/CREDITOS_IMAGENES.md`.
-- Merch (t-shirts, caps, aprons, mugs, stickers...): mockups made with the business logo, stored in
-  `catalog/seed_images/store/` so they work without internet.
+- Food: real photos from Wikimedia Commons with free licenses. They are downloaded once, cropped to 4:3 and saved in
+  `media/dishes/` and `media/store/`. Credits: `media/CREDITOS_IMAGENES.md`.
+- Merch: mockups made with the business logo, stored in `catalog/seed_images/store/` so they work without internet.
 - It only fills what has no photo. `--force` replaces all of them; `--offline` does not download anything.
-  If a download fails, a temporary image with the logo is used and the next run tries again.
 
 ## Notes for the mobile app (Expo)
-- For a phone, run the server with `runserver 0.0.0.0:8000` (or `start_api.ps1`). The image URLs the API returns use
-  the same address the phone called, so photos load on the phone too.
-- After changing `requirements.txt`, run `pip install -r requirements.txt` again (`django-cors-headers` was added).
+- For a phone, run the server with `runserver 0.0.0.0:8000`. The image URLs the API returns use the same address the
+  phone called, so photos load on the phone too.
 - CORS is open while `DEBUG = True`, so the app in the browser (localhost:8081) can call the API.
-- Configurable pagination: `?page=2&page_size=20` (10 by default, 50 max). Configured in `catalog/pagination.py`.
 - `POST /api/register/` also returns the `token`, so the app logs in right after signing up.
-- `GET /api/menu/dishes/my_favorites/` is paginated like the catalog.
 - Every error has the same shape (see `catalog/exceptions.py`):
 
 ```json
 { "message": "La calificación debe estar entre 1 y 5.", "fields": { "rating": ["..."] }, "status": 400 }
 ```
-
-## Data from before the English translation
-The app used to be called `catalogo` (tables `catalogo_*`). Migration `catalog/migrations/0002_import_legacy_data.py`
-copies those rows into the new `catalog_*` tables the first time `migrate` runs, so existing dishes, orders,
-favorites and users are kept. On a new database it does nothing.

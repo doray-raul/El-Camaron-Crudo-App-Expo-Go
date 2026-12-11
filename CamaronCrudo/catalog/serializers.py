@@ -17,7 +17,7 @@ from rest_framework import serializers
 
 from .models import (Dish, InventoryMovement, MenuCategory, Order, OrderItem, Photo, Presentation, Product,
                      ProductVariant, RecipeItem, Review, StoreCategory, Supplier, Supply)
-from .services import deduct_item
+from .services import best_seller_ids, deduct_item
 from .permissions import is_admin
 
 
@@ -30,6 +30,17 @@ def check_image(image):
         if content_type and content_type not in ('image/jpeg', 'image/png', 'image/webp'):
             raise serializers.ValidationError('Solo se permiten imágenes JPG, PNG o WEBP.')
     return image
+
+
+def best_seller_flag(obj, kind):
+    """True when the dish / product is one of the best sellers (featured automatically).
+
+    The list query already brings it as "best_seller" (annotate in views.py), so there is no
+    extra query per row. A just-created object does not have it, so it is computed directly.
+    """
+    if hasattr(obj, 'best_seller'):
+        return obj.best_seller
+    return obj.pk in best_seller_ids(kind)
 
 
 class RegisterSerializer(serializers.ModelSerializer):
@@ -203,10 +214,12 @@ class PresentationSerializer(serializers.ModelSerializer):
     recipe = NestedRecipeSerializer(many=True, read_only=True)
     possible_servings = serializers.IntegerField(read_only=True)
     available_now = serializers.BooleanField(read_only=True)
+    # "¡Últimas porciones!": the inventory only covers a few (customers see the label, not the number)
+    low_stock = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = Presentation
-        fields = ['id', 'dish', 'name', 'price', 'available_now', 'possible_servings', 'recipe']
+        fields = ['id', 'dish', 'name', 'price', 'available_now', 'low_stock', 'possible_servings', 'recipe']
 
     # Internal data of the kitchen: only the administrator sees it
     ADMIN_ONLY_FIELDS = ('recipe', 'possible_servings')
@@ -275,12 +288,16 @@ class DishSerializer(serializers.ModelSerializer):
     available_now = serializers.SerializerMethodField()
     average_rating = serializers.SerializerMethodField()
     is_favorite = serializers.SerializerMethodField()
+    # "Más vendido": one of the BEST_SELLERS_COUNT dishes that sell the most (featured automatically)
+    is_best_seller = serializers.SerializerMethodField()
+    # "¡Quedan pocos!": few_left (the admin turns it on) or the inventory covers few servings
+    low_stock = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = Dish
-        fields = ['id', 'name', 'description', 'image', 'photos', 'spice', 'featured', 'available',
-                  'available_now', 'created', 'category', 'category_id', 'price_from',
-                  'presentations', 'average_rating', 'is_favorite', 'reviews']
+        fields = ['id', 'name', 'description', 'image', 'photos', 'spice', 'featured', 'is_best_seller',
+                  'available', 'available_now', 'few_left', 'low_stock', 'created', 'category', 'category_id',
+                  'price_from', 'presentations', 'average_rating', 'is_favorite', 'reviews']
 
     def get_price_from(self, obj):
         """Lowest price among its presentations (the "desde $..." of the card)."""
@@ -307,6 +324,10 @@ class DishSerializer(serializers.ModelSerializer):
         if request and request.user.is_authenticated:
             return obj.favorites.filter(user=request.user).exists()
         return False
+
+    def get_is_best_seller(self, obj):
+        """Featured automatically because it is one of the best sellers (see best_seller_flag)."""
+        return best_seller_flag(obj, 'dish')
 
     def validate_name(self, value):
         """At least 3 characters, without spaces at the ends."""
@@ -354,10 +375,26 @@ class VariantSerializer(serializers.ModelSerializer):
 
 
 class NestedVariantSerializer(serializers.ModelSerializer):
-    """Short variant shown inside a product (what the customer needs to buy)."""
+    """Short variant shown inside a product (what the customer needs to buy).
+
+    low_stock = "¡Últimas piezas!" (stock at its minimum or below). min_stock is only for the admin.
+    """
+    low_stock = serializers.BooleanField(read_only=True)
+
     class Meta:
         model = ProductVariant
-        fields = ['id', 'name', 'sku', 'price', 'stock']
+        fields = ['id', 'name', 'sku', 'price', 'stock', 'min_stock', 'low_stock']
+
+    # Inventory setting: only the administrator sees it
+    ADMIN_ONLY_FIELDS = ('min_stock',)
+
+    def to_representation(self, instance):
+        """Removes the minimum stock when the user is not an admin."""
+        data = super().to_representation(instance)
+        if not is_admin(self.context.get('request')):
+            for field in self.ADMIN_ONLY_FIELDS:
+                data.pop(field, None)
+        return data
 
 
 class StockAdjustmentSerializer(serializers.Serializer):
@@ -380,11 +417,15 @@ class ProductSerializer(serializers.ModelSerializer):
         queryset=StoreCategory.objects.all(), source='category', write_only=True)
     price_from = serializers.SerializerMethodField()
     total_stock = serializers.SerializerMethodField()
+    # "Más vendido": one of the BEST_SELLERS_COUNT products that sell the most (featured automatically)
+    is_best_seller = serializers.SerializerMethodField()
+    # "¡Últimas piezas!": every size / color with stock is at its minimum or below
+    low_stock = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = Product
-        fields = ['id', 'name', 'description', 'image', 'photos', 'featured', 'available', 'created',
-                  'category', 'category_id', 'price_from', 'total_stock', 'variants']
+        fields = ['id', 'name', 'description', 'image', 'photos', 'featured', 'is_best_seller', 'available',
+                  'low_stock', 'created', 'category', 'category_id', 'price_from', 'total_stock', 'variants']
 
     def get_price_from(self, obj):
         """Lowest price among its variants."""
@@ -394,6 +435,10 @@ class ProductSerializer(serializers.ModelSerializer):
     def get_total_stock(self, obj):
         """Pieces left adding up every size / color."""
         return sum(v.stock for v in obj.variants.all())
+
+    def get_is_best_seller(self, obj):
+        """Featured automatically because it is one of the best sellers (see best_seller_flag)."""
+        return best_seller_flag(obj, 'product')
 
     def validate_name(self, value):
         """At least 3 characters, without spaces at the ends."""

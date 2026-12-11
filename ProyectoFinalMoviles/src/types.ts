@@ -36,8 +36,9 @@ export interface Presentation {
   name: string;
   price: string;
   available_now: boolean;
-  possible_servings: number | null;
-  recipe: RecipeIngredient[];
+  low_stock: boolean; // "¡Últimas porciones!": the inventory only covers a few
+  possible_servings?: number | null; // admin only (kitchen data)
+  recipe?: RecipeIngredient[]; // admin only (kitchen data)
 }
 
 export interface Photo {
@@ -61,9 +62,12 @@ export interface Dish {
   image: string | null;
   photos: Photo[];
   spice: number;
-  featured: boolean;
+  featured: boolean; // featured by the admin
+  is_best_seller: boolean; // featured automatically: one of the best sellers ("Más vendido")
   available: boolean;
   available_now: boolean;
+  few_left: boolean; // the admin turned on "Quedan pocos"
+  low_stock: boolean; // show "¡Quedan pocos!" (few_left OR the inventory covers few servings)
   created: string;
   category: MenuCategory;
   price_from: number | string | null;
@@ -97,13 +101,14 @@ export interface Variant {
   sku: string;
   price: string;
   stock: number;
+  low_stock: boolean; // stock at its minimum or below ("¡Últimas piezas!" when stock > 0)
+  min_stock?: number; // admin only: from how many pieces on it counts as low stock
 }
 
 /** Variant as returned by /store/variants/ (includes which product it belongs to). */
 export interface FullVariant extends Variant {
   product: number;
   min_stock: number;
-  low_stock: boolean;
 }
 
 export interface Product {
@@ -112,8 +117,10 @@ export interface Product {
   description: string;
   image: string | null;
   photos: Photo[];
-  featured: boolean;
+  featured: boolean; // featured by the admin
+  is_best_seller: boolean; // featured automatically: one of the best sellers ("Más vendido")
   available: boolean;
+  low_stock: boolean; // "¡Últimas piezas!": every size with stock is at its minimum or below
   created: string;
   category: StoreCategory;
   price_from: number | string | null;
@@ -147,6 +154,13 @@ export interface Order {
 }
 
 // ---------- Admin dashboard ----------
+
+/** /orders/summary/: what the order notifications watch (badge, chips, alerts). */
+export interface OrdersSummary {
+  counts: Record<OrderStatus, number>;
+  recent: { id: number; status: OrderStatus }[]; // newest orders (id and status only), newest first
+  stock_alerts?: number; // admin only: supplies + store sizes at their minimum or below
+}
 
 export interface Stats {
   orders_by_status: Record<OrderStatus, number>;

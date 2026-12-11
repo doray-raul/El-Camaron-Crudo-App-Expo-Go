@@ -19,6 +19,7 @@ from django.test.utils import override_settings
 from PIL import Image
 
 from catalog.models import Dish, Product, ProductVariant, Supply
+from catalog.services import best_seller_ids
 
 HOST = '127.0.0.1'
 
@@ -53,6 +54,10 @@ class Command(BaseCommand):
     def post(self, url, data, headers=None):
         """Helper: POST with a JSON body."""
         return self.client.post(url, json.dumps(data), content_type='application/json', **(headers or {}))
+
+    def patch(self, url, data, headers=None):
+        """Helper: PATCH with a JSON body (changes only the fields that are sent)."""
+        return self.client.patch(url, json.dumps(data), content_type='application/json', **(headers or {}))
 
     def token(self, username):
         """Helper: logs in with the test password and returns the Authorization header."""
@@ -155,6 +160,9 @@ class Command(BaseCommand):
                   if p['price_from'] is not None]
         store_category = c.get('/api/store/categories/').json()['results'][0]['name']
         count = lambda url: c.get(url).json()['count']
+        # "Destacados": featured by the admin + best sellers (the order of point 4 already counts as a sale)
+        highlighted = self.admin_client.get('/api/menu/dishes/?highlighted=true&page_size=50').json()['results']
+        best = set(best_seller_ids('dish'))
         return [
             (f'Búsqueda ?search={word}', count(f'/api/menu/dishes/?search={word}') > 0),
             (f'Filtro por categoría ({self.dish.category.name})', count(f'/api/menu/dishes/?category={self.dish.category.name}') > 0),
@@ -163,6 +171,11 @@ class Command(BaseCommand):
             ('Ordenar por precio', prices == sorted(prices)),
             ('Tienda: filtro por categoría', count(f'/api/store/products/?category={store_category}') > 0),
             ('Tienda: solo con stock', count('/api/store/products/?in_stock=true') > 0),
+            ('Destacados (?highlighted=true): destacados por el admin + los más vendidos',
+             bool(highlighted) and all(d['featured'] or d['is_best_seller'] for d in highlighted)
+             and best <= {d['id'] for d in highlighted}),
+            ('Orden "Recomendados" (?ordering=-highlighted,name)',
+             c.get('/api/menu/dishes/?ordering=-highlighted,name').status_code == 200),
             ('Inventario: filtro por tipo de material', self.admin_client.get('/api/inventory/supplies/?type=material').json()['count'] > 0),
             ('Paginación activa', 'results' in c.get('/api/menu/dishes/').json()),
         ]
@@ -240,6 +253,13 @@ class Command(BaseCommand):
         order2 = self.post('/api/orders/', {'items': [{'presentation': self.presentation.id, 'quantity': 1}]}, customer).json()
         status_by_admin = self.post(f'/api/orders/{order2["id"]}/change_status/', {'status': 'preparing'}, admin)
         status_by_customer = self.post(f'/api/orders/{order2["id"]}/change_status/', {'status': 'ready'}, customer)
+        # Quick admin switches: "quedan pocos" of a dish and the minimum of a size (PATCH with one field)
+        few = self.patch(f'/api/menu/dishes/{self.dish.id}/', {'few_left': True}, admin).json()
+        minimum = self.patch(f'/api/store/variants/{self.variant.id}/', {'min_stock': 999}, admin).json()
+        few_by_customer = self.patch(f'/api/menu/dishes/{self.dish.id}/', {'few_left': False}, customer)
+        # Summary for the notifications (badge of the Orders tab, chips and alerts)
+        summary_customer = c.get('/api/orders/summary/', **customer).json()
+        summary_admin = c.get('/api/orders/summary/', **admin).json()
         return [
             ('Favorito: marca y desmarca', fav1 is True and fav2 is False),
             ('Status del platillo: cambia disponible/agotado', s1 != s2),
@@ -250,6 +270,13 @@ class Command(BaseCommand):
             ('Cancelar pedido regresa el stock', cancelled.get('status') == 'cancelled' and recipe_supply.current_stock == initial),
             ('Admin cambia el estado de un pedido', status_by_admin.status_code == 200),
             ('Cliente no puede cambiar el estado (403)', status_by_customer.status_code == 403),
+            ('Admin marca "quedan pocos" en un platillo', few.get('few_left') is True and few.get('low_stock') is True),
+            ('Admin cambia el aviso de "últimas piezas" de una talla', minimum.get('low_stock') is True),
+            ('Cliente no puede marcar "quedan pocos" (403)', few_by_customer.status_code == 403),
+            ('Resumen de pedidos para notificaciones (cliente: solo los suyos)',
+             summary_customer['counts']['preparing'] >= 1 and 'stock_alerts' not in summary_customer),
+            ('Resumen de pedidos del admin con alertas de inventario', 'stock_alerts' in summary_admin
+             and sum(summary_admin['counts'].values()) >= sum(summary_customer['counts'].values())),
         ]
 
     def check_settings(self):

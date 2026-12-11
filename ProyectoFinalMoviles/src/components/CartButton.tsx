@@ -1,15 +1,18 @@
 /**
  * FILE: src/components/CartButton.tsx  |  Cart button of the header and bottom cart bar.
+ * Both are shown in the tabs (Menú, Tienda...) and in the dish / product detail screens,
+ * so the cart is always one tap away.
  */
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useCart } from '@/context/CartContext';
 import { colors, spacing } from '@/theme';
 import { formatPrice } from '@/utils/format';
 
-/** Header button: "Carrito" with the number of pieces. It is on every tab. */
+/** Header button: "Carrito" with the number of pieces. It is on every tab and on the detail screens. */
 export function HeaderCartButton() {
   const { totalPieces } = useCart();
   // On narrow phones only the icon is shown, so the title of the header still fits
@@ -36,15 +39,18 @@ export function HeaderCartButton() {
 }
 
 /**
- * Bar shown at the bottom of the Menu and the Store when the cart has something,
- * so the next step ("Ver carrito") is always visible.
+ * Bar shown at the bottom of the Menu, the Store and the dish / product detail screens when the cart
+ * has something, so the next step ("Ver carrito") is always visible.
+ * safeBottom: true on screens without the tab bar (the detail screens). It adds the space of the
+ * Android navigation bar / iPhone home indicator, so the bar is never hidden behind them.
  */
-export function CartBar() {
+export function CartBar({ safeBottom = false }: { safeBottom?: boolean }) {
   const { totalPieces, totalPrice } = useCart();
+  const insets = useSafeAreaInsets();
   if (totalPieces === 0) return null;
 
   return (
-    <View style={styles.barContainer}>
+    <View style={[styles.barContainer, safeBottom && { paddingBottom: spacing.s + insets.bottom }]}>
       <Pressable onPress={() => router.push('/cart')} accessibilityRole="button" style={styles.bar}>
         <View style={styles.barIcon}>
           <Ionicons name="cart" size={20} color={colors.primary} />

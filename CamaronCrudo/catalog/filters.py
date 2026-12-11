@@ -3,6 +3,8 @@
 Example: /api/menu/dishes/?category=Tostadas&max_spice=1&min_price=50
 lookup_expr: gte = greater or equal, lte = less or equal, iexact = equal ignoring case,
 icontains = contains ignoring case. distinct=True avoids repeated rows when filtering through a relation.
+?highlighted=true -> the "Destacados" section of the app: featured by the admin OR among the best
+sellers. "highlighted" is not a column: the view computes it with annotate (add_highlights in views.py).
 """
 
 import django_filters
@@ -26,7 +28,9 @@ class SupplyFilter(django_filters.FilterSet):
 
 
 class DishFilter(django_filters.FilterSet):
-    """Filters of /api/menu/dishes/: ?category= ?max_spice= ?min_price= ?max_price= ?supply= ?available= ?featured="""
+    """Filters of /api/menu/dishes/: ?category= ?max_spice= ?min_price= ?max_price= ?supply= ?available=
+    ?featured= (only the ones the admin featured) ?highlighted= (featured + best sellers)"""
+    highlighted = django_filters.BooleanFilter(field_name='highlighted')
     min_price = django_filters.NumberFilter(field_name='presentations__price', lookup_expr='gte', distinct=True)
     max_price = django_filters.NumberFilter(field_name='presentations__price', lookup_expr='lte', distinct=True)
     category = django_filters.CharFilter(field_name='category__name', lookup_expr='iexact')
@@ -36,11 +40,13 @@ class DishFilter(django_filters.FilterSet):
 
     class Meta:
         model = Dish
-        fields = ['available', 'featured', 'category', 'min_price', 'max_price', 'max_spice', 'supply']
+        fields = ['available', 'featured', 'highlighted', 'category', 'min_price', 'max_price', 'max_spice', 'supply']
 
 
 class ProductFilter(django_filters.FilterSet):
-    """Filters of /api/store/products/: ?category= ?in_stock= ?min_price= ?max_price= ?available= ?featured="""
+    """Filters of /api/store/products/: ?category= ?in_stock= ?min_price= ?max_price= ?available=
+    ?featured= (only the ones the admin featured) ?highlighted= (featured + best sellers)"""
+    highlighted = django_filters.BooleanFilter(field_name='highlighted')
     min_price = django_filters.NumberFilter(field_name='variants__price', lookup_expr='gte', distinct=True)
     max_price = django_filters.NumberFilter(field_name='variants__price', lookup_expr='lte', distinct=True)
     category = django_filters.CharFilter(field_name='category__name', lookup_expr='iexact')
@@ -53,4 +59,4 @@ class ProductFilter(django_filters.FilterSet):
 
     class Meta:
         model = Product
-        fields = ['available', 'featured', 'category', 'min_price', 'max_price', 'in_stock']
+        fields = ['available', 'featured', 'highlighted', 'category', 'min_price', 'max_price', 'in_stock']

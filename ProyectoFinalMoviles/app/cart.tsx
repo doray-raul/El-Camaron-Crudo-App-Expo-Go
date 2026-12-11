@@ -1,6 +1,7 @@
 /**
  * FILE: app/cart.tsx  |  Route "/cart" (opened from the "Carrito" button of the header).
  * What it does: shows the lines saved on the phone (CartContext), changes quantities and places the order.
+ * "Quitar" and "Vaciar carrito" ask for confirmation first (ConfirmModal), so nothing is removed by mistake.
  * API: POST /api/orders/ (createOrder). Django checks the stock, calculates the prices and deducts the inventory.
  */
 import { Ionicons } from '@expo/vector-icons';
@@ -13,20 +14,40 @@ import { createOrder } from '@/api/orders';
 import { Button } from '@/components/Button';
 import { KeyboardScreen } from '@/components/KeyboardScreen';
 import { TextField } from '@/components/TextField';
+import { ConfirmModal } from '@/components/ConfirmModal';
 import { Counter } from '@/components/Counter';
 import { ErrorBanner, EmptyState } from '@/components/States';
 import { useToast } from '@/context/ToastContext';
 import { useCart } from '@/context/CartContext';
+import { useOrderAlerts } from '@/context/OrderAlertsContext';
 import { colors, spacing, radius } from '@/theme';
 import { formatPrice } from '@/utils/format';
+
+// What the confirmation is about: one line of the cart, or the whole cart
+type PendingRemoval = { type: 'line'; key: string; label: string } | { type: 'all' } | null;
 
 /** Cart: review what is going to be ordered, change quantities and send the order to the API. */
 export default function CartScreen() {
   const { items, totalPieces, totalPrice, updateQuantity, remove, clear, toApiLines } = useCart();
   const { showToast } = useToast();
+  const { refresh } = useOrderAlerts();
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [pendingRemoval, setPendingRemoval] = useState<PendingRemoval>(null);
+
+  /** Runs after the user says "Sí" in the confirmation: removes the line or empties the cart. */
+  function confirmRemoval() {
+    if (!pendingRemoval) return;
+    if (pendingRemoval.type === 'line') {
+      remove(pendingRemoval.key);
+      showToast(`Se quitó ${pendingRemoval.label} del carrito`);
+    } else {
+      clear();
+      showToast('Se vació el carrito');
+    }
+    setPendingRemoval(null);
+  }
 
   /** Sends the cart as an order; if it works, empties the cart and opens the order detail. */
   async function placeOrder() {
@@ -36,6 +57,7 @@ export default function CartScreen() {
       const order = await createOrder(toApiLines(), note);
       clear();
       showToast(`Tu pedido #${order.id} se recibió`);
+      refresh(); // the "Pedidos" tab shows its badge right away
       // replace: going back from the order does not return to an empty cart
       router.replace(`/order/${order.id}`);
     } catch (e) {
@@ -86,7 +108,13 @@ export default function CartScreen() {
                 </Text>
                 <View style={styles.actionsRow}>
                   <Counter value={item.quantity} max={item.max} onChange={(n) => updateQuantity(item.key, n)} />
-                  <Pressable onPress={() => remove(item.key)} hitSlop={6} style={styles.remove}>
+                  <Pressable
+                    onPress={() =>
+                      setPendingRemoval({ type: 'line', key: item.key, label: `${item.name} (${item.detail})` })
+                    }
+                    hitSlop={6}
+                    style={styles.remove}
+                  >
                     <Ionicons name="trash-outline" size={16} color={colors.error} />
                     <Text style={styles.removeText}>Quitar</Text>
                   </Pressable>
@@ -126,10 +154,30 @@ export default function CartScreen() {
             <Button text="Seguir comprando" variant="outline" small onPress={() => router.back()} />
           </View>
           <View style={styles.flex}>
-            <Button text="Vaciar carrito" variant="danger" small onPress={clear} disabled={submitting} />
+            <Button
+              text="Vaciar carrito"
+              variant="danger"
+              small
+              onPress={() => setPendingRemoval({ type: 'all' })}
+              disabled={submitting}
+            />
           </View>
         </View>
       </ScrollView>
+
+      <ConfirmModal
+        visible={pendingRemoval !== null}
+        title={pendingRemoval?.type === 'line' ? '¿Quitar del carrito?' : '¿Vaciar el carrito?'}
+        message={
+          pendingRemoval?.type === 'line'
+            ? `${pendingRemoval.label} se quitará de tu carrito.`
+            : `Se quitarán todas las piezas de tu carrito (${totalPieces}).`
+        }
+        confirmText={pendingRemoval?.type === 'line' ? 'Sí, quitar' : 'Sí, vaciar'}
+        icon={pendingRemoval?.type === 'line' ? 'trash-outline' : 'cart-outline'}
+        onConfirm={confirmRemoval}
+        onCancel={() => setPendingRemoval(null)}
+      />
     </KeyboardScreen>
   );
 }

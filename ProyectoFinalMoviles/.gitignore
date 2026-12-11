@@ -7,4 +7,3 @@ expo-env.d.ts
 .env
 .env.local
 *.zip
-Claude outputs/
