@@ -8,8 +8,8 @@ const SETTINGS_KEY = 'settings';
 
 // Ordering options the API accepts in ?ordering= (see ordering_fields in DishViewSet)
 export const SORT_OPTIONS = [
-  // Featured first, then alphabetical: what the business wants customers to see first
-  { value: '-featured,name', text: 'Recomendados' },
+  // Featured by the admin and best sellers first ("highlighted"), then alphabetical
+  { value: '-highlighted,name', text: 'Recomendados' },
   { value: 'name', text: 'Nombre (A-Z)' },
   { value: 'base_price', text: 'Precio: menor a mayor' },
   { value: '-base_price', text: 'Precio: mayor a menor' },
@@ -26,7 +26,7 @@ export interface Settings {
 
 const DEFAULT_SETTINGS: Settings = {
   pageSize: 10,
-  defaultOrdering: '-featured,name',
+  defaultOrdering: '-highlighted,name',
   showUnavailable: true,
 };
 
@@ -47,7 +47,11 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     AsyncStorage.getItem(SETTINGS_KEY).then((saved) => {
       // Merged with the defaults in case a new version adds another setting
-      if (saved) setSettings({ ...DEFAULT_SETTINGS, ...JSON.parse(saved) });
+      if (!saved) return;
+      const merged: Settings = { ...DEFAULT_SETTINGS, ...JSON.parse(saved) };
+      // Older versions saved "Recomendados" as '-featured,name'; now it also includes the best sellers
+      if (merged.defaultOrdering === '-featured,name') merged.defaultOrdering = '-highlighted,name';
+      setSettings(merged);
     });
   }, []);
 

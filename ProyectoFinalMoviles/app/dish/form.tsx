@@ -1,6 +1,6 @@
 /**
  * FILE: app/dish/form.tsx  |  Route "/dish/form" (create) or "/dish/form?id=5" (edit). Admin only.
- * What it does: dish form (name, description, category, spice, featured, available, photo) and,
+ * What it does: dish form (name, description, category, spice, featured, available, "quedan pocos", photo) and,
  * when creating, its first presentation with the price.
  * API: GET /api/menu/categories/, GET /api/menu/dishes/{id}/, POST or PATCH /api/menu/dishes/ (multipart),
  * POST /api/menu/presentations/.
@@ -48,6 +48,7 @@ export default function DishFormScreen() {
   const [spice, setSpice] = useState(0);
   const [featured, setFeatured] = useState(false);
   const [available, setAvailable] = useState(true);
+  const [fewLeft, setFewLeft] = useState(false);
   const [currentImage, setCurrentImage] = useState<string | null>(null); // the one already on the server
   const [newImage, setNewImage] = useState<SelectedImage | null>(null);
   const [presentation, setPresentation] = useState('Orden');
@@ -71,6 +72,7 @@ export default function DishFormScreen() {
           setSpice(p.spice);
           setFeatured(p.featured);
           setAvailable(p.available);
+          setFewLeft(p.few_left);
           setCurrentImage(p.image);
         }
       } catch (e) {
@@ -108,7 +110,7 @@ export default function DishFormScreen() {
     setSaving(true);
     try {
       const saved = await saveDish(
-        { name, description, categoryId, spice, featured, available, image: newImage },
+        { name, description, categoryId, spice, featured, available, fewLeft, image: newImage },
         id ? Number(id) : undefined,
       );
 
@@ -217,7 +219,9 @@ export default function DishFormScreen() {
           <View style={styles.row}>
             <View style={styles.flex}>
               <Text style={styles.label}>Destacado</Text>
-              <Text style={styles.help}>Se muestra con una etiqueta amarilla para llamar la atención.</Text>
+              <Text style={styles.help}>
+                Sale primero, con etiqueta amarilla y en la sección Destacados. Los más vendidos se destacan solos.
+              </Text>
             </View>
             <Switch
               value={featured}
@@ -229,11 +233,28 @@ export default function DishFormScreen() {
           <View style={styles.row}>
             <View style={styles.flex}>
               <Text style={styles.label}>Disponible</Text>
-              <Text style={styles.help}>Si lo apagas, aparece como "No disponible" y no se puede pedir.</Text>
+              <Text style={styles.help}>
+                Si lo apagas, los clientes ya no lo ven en el menú. Tú lo sigues viendo para volver a activarlo.
+              </Text>
             </View>
             <Switch
               value={available}
               onValueChange={setAvailable}
+              trackColor={{ true: colors.secondary, false: colors.border }}
+              thumbColor={colors.white}
+            />
+          </View>
+          <View style={styles.row}>
+            <View style={styles.flex}>
+              <Text style={styles.label}>Quedan pocos</Text>
+              <Text style={styles.help}>
+                Muestra "¡Quedan pocos!" a los clientes. También sale solo cuando el inventario alcanza para pocas
+                porciones.
+              </Text>
+            </View>
+            <Switch
+              value={fewLeft}
+              onValueChange={setFewLeft}
               trackColor={{ true: colors.secondary, false: colors.border }}
               thumbColor={colors.white}
             />

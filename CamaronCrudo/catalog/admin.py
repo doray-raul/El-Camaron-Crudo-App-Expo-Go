@@ -85,10 +85,10 @@ class MenuCategoryAdmin(admin.ModelAdmin):
 
 @admin.register(Dish)
 class DishAdmin(admin.ModelAdmin):
-    """Dishes: featured and available can be changed from the list."""
-    list_display = ['name', 'category', 'spice', 'featured', 'available', thumbnail]
-    list_filter = ['category', 'available', 'featured']
-    list_editable = ['featured', 'available']
+    """Dishes: featured, available and "quedan pocos" can be changed from the list."""
+    list_display = ['name', 'category', 'spice', 'featured', 'available', 'few_left', thumbnail]
+    list_filter = ['category', 'available', 'featured', 'few_left']
+    list_editable = ['featured', 'available', 'few_left']
     search_fields = ['name', 'description']
     inlines = [PresentationInline, DishPhotoInline, ReviewInline]
 

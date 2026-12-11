@@ -1,7 +1,8 @@
 """Views (endpoints) of the API. Their URLs are registered in catalog/urls.py.
 
 - ModelViewSet: list, detail, create, update and delete in one class (GET / POST / PUT / PATCH / DELETE).
-- @action: custom endpoints, e.g. /favorite/, /toggle_availability/, /adjust_stock/, /cancel/, /change_status/.
+- @action: custom endpoints, e.g. /favorite/, /toggle_availability/, /adjust_stock/, /cancel/, /change_status/,
+  /summary/ (what the app's order notifications ask for every few seconds).
   detail=True -> /resource/{id}/action/   detail=False -> /resource/action/
 - permission_classes: who can call it (see permissions.py).
 - filterset_class / filterset_fields / search_fields / ordering_fields: ?category=, ?search=, ?ordering=.
@@ -11,7 +12,8 @@ Pagination (?page= and ?page_size=) is global: settings.REST_FRAMEWORK + paginat
 
 from django.contrib.auth.models import User
 from django.db import transaction
-from django.db.models import BooleanField, DecimalField, Exists, F, Min, OuterRef, Sum, Value
+from django.db.models import (BooleanField, Case, Count, DecimalField, Exists, F, Min, OuterRef, Q, Sum, Value,
+                              When)
 from django.db.models.functions import Coalesce
 from rest_framework import generics, mixins, permissions, status, viewsets
 from rest_framework.authtoken.models import Token
@@ -30,10 +32,28 @@ from .serializers import (AdjustmentSerializer, DishSerializer, MenuCategorySeri
                           QuantitySerializer, RecipeItemSerializer, RegisterSerializer, ReviewSerializer,
                           StockAdjustmentSerializer, StoreCategorySerializer, SupplierSerializer,
                           SupplySerializer, UserSerializer, VariantSerializer)
-from .services import record_movement, restore_order
+from .services import best_seller_ids, record_movement, restore_order
 
 T = InventoryMovement.Type
 IMAGE_PARSERS = [MultiPartParser, FormParser, JSONParser]
+# How many of the newest orders /api/orders/summary/ returns (the app compares them to notify changes)
+SUMMARY_RECENT = 20
+
+
+def add_highlights(queryset, kind):
+    """Adds two columns to each dish / product of the list query:
+
+    best_seller = it is one of the best sellers (services.best_seller_ids, 1 extra query in total).
+    highlighted = featured by the admin OR best seller -> the "Destacados" filter and the
+                  "Recomendados" order (?ordering=-highlighted,name) use it.
+    """
+    ids = best_seller_ids(kind)
+    yes, no = Value(True), Value(False)
+    return queryset.annotate(
+        best_seller=Case(When(pk__in=ids, then=yes), default=no, output_field=BooleanField()),
+        highlighted=Case(When(Q(featured=True) | Q(pk__in=ids), then=yes), default=no,
+                         output_field=BooleanField()),
+    )
 
 
 class RegisterView(generics.CreateAPIView):
@@ -139,6 +159,7 @@ class ApiRoot(APIView):
             'inventory (admin)': b('/api/inventory/supplies/'),
             'photos (gallery)': b('/api/photos/'),
             'orders': b('/api/orders/'),
+            'orders summary (notifications)': b('/api/orders/summary/'),
             'stats (admin)': b('/api/stats/'),
         })
 
@@ -224,25 +245,27 @@ class DishViewSet(viewsets.ModelViewSet):
     Accepts multipart (image upload) and JSON. Filters in DishFilter (filters.py),
     search by name / description / category / ingredient, ordering by name, created, price.
     base_price (lowest price) is computed with annotate so the list can be ordered by price.
+    The admin can also PATCH just one field with JSON, e.g. {"featured": true} or {"few_left": true}.
     """
     queryset = (Dish.objects.select_related('category')
                 .prefetch_related('presentations__recipe__supply', 'reviews__user', 'photos')
-                .annotate(base_price=Min('presentations__price'))
-                .order_by('-featured', 'name'))
+                .annotate(base_price=Min('presentations__price')))
     serializer_class = DishSerializer
     permission_classes = [IsAdminOrReadOnly]
     parser_classes = IMAGE_PARSERS
     filterset_class = DishFilter
     search_fields = ['name', 'description', 'category__name', 'presentations__recipe__supply__name']
-    ordering_fields = ['name', 'created', 'base_price', 'featured']
+    ordering_fields = ['name', 'created', 'base_price', 'featured', 'highlighted']
 
     def get_queryset(self):
-        """Adds to each dish whether it is a favorite of the user making the request.
+        """Adds to each dish whether it is a favorite of the user making the request,
+        and whether it is featured / a best seller (add_highlights).
 
         It is solved with a subquery (Exists) inside the same list query,
         instead of asking the database once per dish.
+        Default order: featured and best sellers first ("Recomendados"), then by name.
         """
-        qs = super().get_queryset()
+        qs = add_highlights(super().get_queryset(), 'dish').order_by('-highlighted', 'name')
         # Dishes the admin hid from the menu ("Marcar como no disponible") are not shown to customers
         if not is_admin(self.request):
             qs = qs.filter(available=True)
@@ -322,21 +345,23 @@ class StoreCategoryViewSet(viewsets.ModelViewSet):
 class ProductViewSet(viewsets.ModelViewSet):
     """/api/store/products/ -> the merch store. Anyone reads; only the admin changes it.
 
-    Filters in ProductFilter (filters.py): ?category= ?in_stock= ?min_price= ?max_price=
+    Filters in ProductFilter (filters.py): ?category= ?in_stock= ?min_price= ?max_price= ?highlighted=
+    The admin can also PATCH just one field with JSON, e.g. {"featured": true}.
     """
     queryset = (Product.objects.select_related('category').prefetch_related('variants', 'photos')
-                .annotate(base_price=Min('variants__price'))
-                .order_by('-featured', 'name'))
+                .annotate(base_price=Min('variants__price')))
     serializer_class = ProductSerializer
     permission_classes = [IsAdminOrReadOnly]
     parser_classes = IMAGE_PARSERS
     filterset_class = ProductFilter
     search_fields = ['name', 'description', 'category__name', 'variants__sku']
-    ordering_fields = ['name', 'created', 'base_price', 'featured']
+    ordering_fields = ['name', 'created', 'base_price', 'featured', 'highlighted']
 
     def get_queryset(self):
-        """Customers do not see the products the admin marked as not available."""
-        qs = super().get_queryset()
+        """Customers do not see the products the admin marked as not available.
+        Featured / best sellers (add_highlights) go first by default.
+        """
+        qs = add_highlights(super().get_queryset(), 'product').order_by('-highlighted', 'name')
         # Products the admin hid from the store are not shown to customers
         return qs if is_admin(self.request) else qs.filter(available=True)
 
@@ -350,7 +375,11 @@ class ProductViewSet(viewsets.ModelViewSet):
 
 
 class ProductVariantViewSet(viewsets.ModelViewSet):
-    """/api/store/variants/ -> sizes / colors with SKU, price and stock (admin only)."""
+    """/api/store/variants/ -> sizes / colors with SKU, price and stock (admin only).
+
+    PATCH /api/store/variants/{id}/ {"min_stock": 5} changes from how many pieces on
+    the customer sees "¡Últimas piezas!" and the dashboard shows the low-stock alert.
+    """
     queryset = ProductVariant.objects.select_related('product')
     serializer_class = VariantSerializer
     # Inventory (SKU, minimum stock, low stock alerts) is admin only.
@@ -423,6 +452,29 @@ class OrderViewSet(mixins.CreateModelMixin, mixins.ListModelMixin,
             order.status = Order.Status.CANCELLED
             order.save(update_fields=['status'])
         return Response({'id': order.id, 'status': order.status})
+
+    @action(detail=False, methods=['get'])
+    def summary(self, request):
+        """GET /api/orders/summary/ -> small snapshot for the app's notifications.
+
+        The app asks for it every few seconds to draw the badge of the Orders tab, light up the
+        status chips and show an alert when something changes ("Tu pedido ya se está preparando",
+        "Nuevo pedido #12"...). That is why it is very light: counts by status + the newest
+        orders with only their id and status.
+        The admin counts every order (and gets the inventory alerts); a customer only their own.
+        """
+        user = request.user
+        orders = Order.objects.all() if user.is_staff else Order.objects.filter(user=user)
+        counts = {s: 0 for s in Order.Status.values}
+        for row in orders.values('status').annotate(total=Count('id')).order_by():
+            counts[row['status']] = row['total']
+        recent = orders.order_by('-created', '-id').values('id', 'status')[:SUMMARY_RECENT]
+        data = {'counts': counts, 'recent': list(recent)}
+        if user.is_staff:
+            data['stock_alerts'] = (
+                Supply.objects.filter(current_stock__lte=F('min_stock'), active=True).count()
+                + ProductVariant.objects.filter(stock__lte=F('min_stock')).count())
+        return Response(data)
 
     @action(detail=True, methods=['post'], permission_classes=[permissions.IsAdminUser])
     def change_status(self, request, pk=None):

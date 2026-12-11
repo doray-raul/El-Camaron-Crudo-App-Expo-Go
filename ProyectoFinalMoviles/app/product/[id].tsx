@@ -1,14 +1,17 @@
 /**
  * FILE: app/product/[id].tsx  |  Route "/product/{id}" (product detail).
  * What it does: photos, sizes / colors with stock, quantity and add to cart.
- * Admin: edit, hide / show, delete, +/- stock of each size, add or delete sizes.
- * API: GET /api/store/products/{id}/, POST .../toggle_availability/, POST /api/store/variants/,
+ * Labels: "Destacado", "Más vendido" (automatic) and "¡Últimas piezas!" (stock at its minimum or below).
+ * Admin: summary of how customers see it, edit, hide / show, feature, delete, +/- stock of each size,
+ * the "últimas piezas" minimum of each size, add or delete sizes (deletions ask for confirmation).
+ * API: GET /api/store/products/{id}/, POST .../toggle_availability/, PATCH /api/store/products/{id}/ ({"featured"}),
+ * POST /api/store/variants/, PATCH /api/store/variants/{id}/ ({"min_stock"}),
  * POST /api/store/variants/{id}/adjust_stock/, DELETE /api/store/variants/{id}/, DELETE /api/store/products/{id}/.
  */
 import { Ionicons } from '@expo/vector-icons';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ApiError, getErrorMessage } from '@/api/client';
 import {
@@ -19,8 +22,11 @@ import {
   deleteProduct,
   deleteVariant,
   getProduct,
+  setMinStock,
+  setProductFeatured,
 } from '@/api/store';
 import { Button } from '@/components/Button';
+import { CartBar } from '@/components/CartButton';
 import { KeyboardScreen } from '@/components/KeyboardScreen';
 import { TextField } from '@/components/TextField';
 import { Chip } from '@/components/Chip';
@@ -56,6 +62,8 @@ export default function ProductDetailScreen() {
   // State of the admin actions
   const [pendingDelete, setPendingDelete] = useState<PendingDelete>(null);
   const [processing, setProcessing] = useState(false);
+  const [featuring, setFeaturing] = useState(false);
+  const [savingMinId, setSavingMinId] = useState<number | null>(null);
   const [newVariant, setNewVariant] = useState<VariantInput>(EMPTY_VARIANT);
   const [variantErrors, setVariantErrors] = useState<Partial<Record<keyof VariantInput, string>>>({});
 
@@ -129,6 +137,35 @@ export default function ProductDetailScreen() {
       showToast(getErrorMessage(e), 'error');
     } finally {
       setProcessing(false);
+    }
+  }
+
+  /** Admin: "Destacar producto" / "Quitar de destacados" (PATCH that sends only "featured"). */
+  async function handleFeatured() {
+    if (!product) return;
+    setFeaturing(true);
+    try {
+      const updated = await setProductFeatured(product.id, !product.featured);
+      setProduct(updated);
+      showToast(updated.featured ? 'Listo: el producto ya sale en Destacados' : 'El producto ya no está destacado');
+    } catch (e) {
+      showToast(getErrorMessage(e), 'error');
+    } finally {
+      setFeaturing(false);
+    }
+  }
+
+  /** Admin: from how many pieces on a size shows "¡Últimas piezas!" (min_stock). Saved on every tap. */
+  async function changeMinStock(v: Variant, value: number) {
+    if (savingMinId !== null) return; // one change at a time, so they are saved in order
+    setSavingMinId(v.id);
+    try {
+      await setMinStock(v.id, value);
+      await load();
+    } catch (e) {
+      showToast(getErrorMessage(e), 'error');
+    } finally {
+      setSavingMinId(null);
     }
   }
 
@@ -224,7 +261,11 @@ export default function ProductDetailScreen() {
           <View style={styles.labels}>
             <Text style={styles.category}>{product.category.name}</Text>
             {product.featured && <Text style={[styles.badge, styles.featured]}>Destacado</Text>}
+            {product.is_best_seller && <Text style={[styles.badge, styles.bestSeller]}>Más vendido</Text>}
             {!product.available && <Text style={[styles.badge, styles.unavailable]}>No disponible</Text>}
+            {product.available && product.low_stock && (
+              <Text style={[styles.badge, styles.lowStock]}>¡Últimas piezas!</Text>
+            )}
           </View>
 
           <Text style={styles.name}>{product.name}</Text>
@@ -240,7 +281,11 @@ export default function ProductDetailScreen() {
                 {product.variants.map((v) => (
                   <Chip
                     key={v.id}
-                    text={v.stock > 0 ? `${v.name} - ${formatPrice(v.price)}` : `${v.name} (agotada)`}
+                    text={
+                      v.stock === 0
+                        ? `${v.name} (agotada)`
+                        : `${v.name} - ${formatPrice(v.price)}${v.low_stock ? ' · ¡últimas!' : ''}`
+                    }
                     active={v.id === variantId}
                     onPress={() => selectVariant(v)}
                   />
@@ -253,8 +298,8 @@ export default function ProductDetailScreen() {
                 <Text style={styles.subtitle}>2. ¿Cuántas piezas?</Text>
                 <View style={styles.buyRow}>
                   <Counter value={quantity} max={max} onChange={setQuantity} />
-                  <Text style={[styles.stockText, variant.stock <= 3 && styles.stockLow]}>
-                    {variant.stock <= 3
+                  <Text style={[styles.stockText, variant.low_stock && styles.stockLow]}>
+                    {variant.low_stock
                       ? `¡Solo quedan ${variant.stock}!`
                       : isAdmin
                         ? `${variant.stock} disponibles`
@@ -285,6 +330,28 @@ export default function ProductDetailScreen() {
                 <Text style={styles.adminTitle}>Opciones de administrador</Text>
               </View>
 
+              {/* Summary: what the customers see right now */}
+              <View style={styles.statusBox}>
+                <Text style={styles.statusTitle}>Así lo ven los clientes ahora</Text>
+                <View style={styles.labels}>
+                  <Text style={[styles.badge, product.available ? styles.visible : styles.unavailable]}>
+                    {product.available ? 'Visible en la tienda' : 'Oculto de la tienda'}
+                  </Text>
+                  {product.featured && <Text style={[styles.badge, styles.featured]}>Destacado</Text>}
+                  {product.is_best_seller && (
+                    <Text style={[styles.badge, styles.bestSeller]}>Más vendido (automático)</Text>
+                  )}
+                  {product.total_stock === 0 ? (
+                    <Text style={[styles.badge, styles.unavailable]}>Agotado</Text>
+                  ) : product.low_stock ? (
+                    <Text style={[styles.badge, styles.lowStock]}>¡Últimas piezas!</Text>
+                  ) : null}
+                </View>
+                <Text style={styles.statusHelp}>
+                  "Destacar" lo pone primero y en la sección Destacados; los más vendidos entran solos.
+                </Text>
+              </View>
+
               <View style={styles.adminButtons}>
                 <Button
                   text="Editar producto"
@@ -302,6 +369,14 @@ export default function ProductDetailScreen() {
                   onPress={handleToggleAvailability}
                 />
                 <Button
+                  text={product.featured ? 'Quitar de destacados' : 'Destacar producto'}
+                  icon={product.featured ? 'star' : 'star-outline'}
+                  variant="outline"
+                  small
+                  loading={featuring}
+                  onPress={handleFeatured}
+                />
+                <Button
                   text="Eliminar producto"
                   icon="trash-outline"
                   variant="danger"
@@ -313,26 +388,42 @@ export default function ProductDetailScreen() {
               <Text style={styles.adminSubtitle}>Inventario por talla / color</Text>
               <Text style={styles.adminHelp}>
                 Usa "Sumar 5" cuando llegue mercancía y "Restar 1" si se vendió en el local o se dañó.
+                Con "Aviso de últimas piezas" decides desde cuántas piezas el cliente ve "¡Últimas piezas!".
               </Text>
               {product.variants.map((v) => (
-                <View key={v.id} style={styles.inventory}>
-                  <View style={styles.flex}>
-                    <Text style={styles.inventoryName}>
-                      {v.name} <Text style={styles.sku}>({v.sku})</Text>
-                    </Text>
-                    <Text style={[styles.inventoryStock, v.stock <= 3 && styles.stockLow]}>
-                      {formatPrice(v.price)} · {v.stock} en stock
-                    </Text>
+                <View key={v.id} style={styles.inventoryItem}>
+                  <View style={styles.inventory}>
+                    <View style={styles.flex}>
+                      <Text style={styles.inventoryName}>
+                        {v.name} <Text style={styles.sku}>({v.sku})</Text>
+                      </Text>
+                      <Text style={[styles.inventoryStock, v.low_stock && styles.stockLow]}>
+                        {formatPrice(v.price)} · {v.stock} en stock
+                        {v.stock === 0 ? ' · agotada' : v.low_stock ? ' · ¡últimas piezas!' : ''}
+                      </Text>
+                    </View>
+                    <Button text="Restar 1" variant="outline" small disabled={v.stock === 0} onPress={() => moveStock(v, -1)} />
+                    <Button text="Sumar 5" variant="secondary" small onPress={() => moveStock(v, 5)} />
+                    <Pressable
+                      onPress={() => setPendingDelete({ type: 'variant', variant: v })}
+                      hitSlop={8}
+                      accessibilityLabel={`Eliminar ${v.name}`}
+                    >
+                      <Ionicons name="trash-outline" size={20} color={colors.error} />
+                    </Pressable>
                   </View>
-                  <Button text="Restar 1" variant="outline" small disabled={v.stock === 0} onPress={() => moveStock(v, -1)} />
-                  <Button text="Sumar 5" variant="secondary" small onPress={() => moveStock(v, 5)} />
-                  <Pressable
-                    onPress={() => setPendingDelete({ type: 'variant', variant: v })}
-                    hitSlop={8}
-                    accessibilityLabel={`Eliminar ${v.name}`}
-                  >
-                    <Ionicons name="trash-outline" size={20} color={colors.error} />
-                  </Pressable>
+                  {/* Minimum: with this many pieces or fewer it counts as low stock */}
+                  <View style={styles.minRow}>
+                    <Text style={styles.minText}>Aviso de últimas piezas con</Text>
+                    <Counter
+                      value={v.min_stock ?? 0}
+                      min={0}
+                      max={99}
+                      onChange={(value) => changeMinStock(v, value)}
+                    />
+                    <Text style={styles.minText}>o menos</Text>
+                    {savingMinId === v.id && <ActivityIndicator size="small" color={colors.secondary} />}
+                  </View>
                 </View>
               ))}
 
@@ -400,6 +491,8 @@ export default function ProductDetailScreen() {
           onCancel={() => setPendingDelete(null)}
         />
       </ScrollView>
+      {/* Fixed under the scroll: the cart is one tap away after adding a size */}
+      <CartBar safeBottom />
     </KeyboardScreen>
   );
 }
@@ -472,6 +565,18 @@ const styles = StyleSheet.create({
   unavailable: {
     color: colors.error,
     backgroundColor: colors.errorSoft,
+  },
+  visible: {
+    color: colors.success,
+    backgroundColor: colors.successSoft,
+  },
+  bestSeller: {
+    color: colors.white,
+    backgroundColor: colors.primary,
+  },
+  lowStock: {
+    color: colors.warning,
+    backgroundColor: colors.warningSoft,
   },
   name: {
     fontSize: 28,
@@ -555,6 +660,21 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: colors.textOnAccent,
   },
+  statusBox: {
+    gap: spacing.s,
+    padding: spacing.m,
+    borderRadius: radius.m,
+    backgroundColor: colors.white,
+  },
+  statusTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: colors.text,
+  },
+  statusHelp: {
+    fontSize: 12,
+    color: colors.textMuted,
+  },
   adminButtons: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -570,13 +690,29 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.textOnAccent,
   },
+  inventoryItem: {
+    padding: spacing.m,
+    gap: spacing.s,
+    borderRadius: radius.m,
+    backgroundColor: colors.white,
+  },
   inventory: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.s,
-    padding: spacing.m,
-    borderRadius: radius.m,
-    backgroundColor: colors.white,
+  },
+  minRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: spacing.s,
+    paddingTop: spacing.s,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  minText: {
+    fontSize: 12,
+    color: colors.textMuted,
   },
   inventoryName: {
     fontSize: 15,

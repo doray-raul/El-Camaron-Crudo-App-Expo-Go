@@ -1,6 +1,8 @@
 /**
  * FILE: app/(tabs)/_layout.tsx  |  Bottom tab bar: Menú, Tienda, Favoritos, Pedidos, Panel (admin), Ajustes.
  * Each <Tabs.Screen name="x"> is the file app/(tabs)/x.tsx.
+ * Badges (red bubbles) come from OrderAlertsContext: "Pedidos" = pending orders (admin) or orders
+ * in progress (customer); "Panel" = inventory alerts (admin).
  * To add a tab: create app/(tabs)/<name>.tsx and add a <Tabs.Screen name="<name>"> here.
  */
 import { Ionicons } from '@expo/vector-icons';
@@ -11,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { HeaderCartButton } from '@/components/CartButton';
 import { ShrimpIcon } from '@/components/Logo';
 import { useAuth } from '@/context/AuthContext';
+import { useOrderAlerts } from '@/context/OrderAlertsContext';
 import { colors } from '@/theme';
 
 /** Header title: business icon + section name. */
@@ -41,6 +44,7 @@ function icon(filled: IconName, outline: IconName) {
  */
 export default function TabsLayout() {
   const { isAdmin } = useAuth();
+  const { badge, stockAlerts } = useOrderAlerts();
   // Space of the Android navigation bar / iPhone home indicator, so the tabs are never covered
   const insets = useSafeAreaInsets();
 
@@ -53,6 +57,7 @@ export default function TabsLayout() {
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textMuted,
         tabBarLabelStyle: { fontSize: 12, fontWeight: '700' },
+        tabBarBadgeStyle: styles.badge,
         tabBarStyle: {
           backgroundColor: colors.white,
           borderTopColor: colors.border,
@@ -92,6 +97,8 @@ export default function TabsLayout() {
           title: 'Pedidos',
           headerTitle: () => <HeaderTitle text={isAdmin ? 'Pedidos' : 'Mis pedidos'} />,
           tabBarIcon: icon('receipt', 'receipt-outline'),
+          // Admin: orders waiting to be attended. Customer: their orders that are not finished
+          tabBarBadge: badge > 0 ? badge : undefined,
         }}
       />
       <Tabs.Screen
@@ -101,6 +108,8 @@ export default function TabsLayout() {
           href: isAdmin ? undefined : null,
           headerTitle: () => <HeaderTitle text="Panel del negocio" />,
           tabBarIcon: icon('stats-chart', 'stats-chart-outline'),
+          // Supplies and store sizes at their minimum stock
+          tabBarBadge: isAdmin && stockAlerts > 0 ? stockAlerts : undefined,
         }}
       />
       <Tabs.Screen
@@ -126,6 +135,12 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     color: colors.white,
     fontSize: 18,
+    fontWeight: '800',
+  },
+  badge: {
+    backgroundColor: colors.primary,
+    color: colors.white,
+    fontSize: 11,
     fontWeight: '800',
   },
 });

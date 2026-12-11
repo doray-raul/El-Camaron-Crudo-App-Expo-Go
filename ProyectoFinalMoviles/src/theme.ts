@@ -28,6 +28,8 @@ export const colors = {
 
   success: '#2E7D5B',
   successSoft: '#E3F3EB',
+  warning: '#B45309', // amber: "¡Quedan pocos!" / "¡Últimas piezas!"
+  warningSoft: '#FEF3C7',
   error: '#C0392B',
   errorSoft: '#FBE9E7',
   white: '#FFFFFF',

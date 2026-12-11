@@ -133,12 +133,30 @@ class Dish(models.Model):
     spice = models.PositiveSmallIntegerField('picante', default=0, help_text='0 = no pica, 3 = muy picoso')
     featured = models.BooleanField('destacado', default=False)
     available = models.BooleanField('disponible', default=True)
+    # The admin turns it on when few servings are left; customers see the "¡Quedan pocos!" label
+    few_left = models.BooleanField('quedan pocos', default=False,
+                                   help_text='Muestra la etiqueta "¡Quedan pocos!" a los clientes')
     created = models.DateTimeField('creado', auto_now_add=True)
 
     class Meta:
         ordering = ['-featured', 'name']
         verbose_name = 'platillo'
         verbose_name_plural = 'platillos'
+
+    @property
+    def low_stock(self):
+        """True when the customer should see "¡Quedan pocos!".
+
+        Two ways: the admin turned on few_left, or the inventory covers only a few servings
+        (settings.LOW_STOCK_SERVINGS) even of the presentation that can be made the most times.
+        """
+        if self.few_left:
+            return True
+        servings = [p.possible_servings for p in self.presentations.all()]
+        # No presentations, or one without recipe (it never runs out): never low automatically
+        if not servings or None in servings:
+            return False
+        return 1 <= max(servings) <= settings.LOW_STOCK_SERVINGS
 
     def __str__(self):
         return self.name
@@ -169,6 +187,12 @@ class Presentation(models.Model):
         """The dish is available AND the inventory covers at least one serving."""
         servings = self.possible_servings
         return self.dish.available and (servings is None or servings >= 1)
+
+    @property
+    def low_stock(self):
+        """The inventory covers only a few servings of this presentation ("¡Últimas porciones!")."""
+        servings = self.possible_servings
+        return servings is not None and 1 <= servings <= settings.LOW_STOCK_SERVINGS
 
     def __str__(self):
         return f'{self.dish.name} - {self.name}'
@@ -254,6 +278,15 @@ class Product(models.Model):
         ordering = ['-featured', 'name']
         verbose_name = 'producto'
         verbose_name_plural = 'productos'
+
+    @property
+    def low_stock(self):
+        """True when the customer should see "¡Últimas piezas!".
+
+        It still has stock, but every size / color that has stock is at its minimum or below.
+        """
+        in_stock = [v for v in self.variants.all() if v.stock > 0]
+        return bool(in_stock) and all(v.low_stock for v in in_stock)
 
     def __str__(self):
         return self.name

@@ -4,7 +4,7 @@
 #   powershell -ExecutionPolicy Bypass -File .\start_api.ps1
 #
 # What it does:
-#   1. Applies the migrations (the first time it also copies the old "catalogo" data).
+#   1. Applies the migrations (creates any missing table).
 #   2. Puts a photo on every dish and product that does not have one (python manage.py load_images).
 #   3. Starts Django on 0.0.0.0:8000. With 127.0.0.1 only this PC could reach it; with 0.0.0.0
 #      the phone can reach it through the IP of this PC.

@@ -24,10 +24,10 @@ La app nunca toca la base de datos: todo lo pide a la API por HTTP con un token.
 
 ## Instalación (una sola vez)
 
-1. Clona la rama `doray`:
+1. Clona el repositorio (rama `main`, la versión final):
 
    ```powershell
-   git clone -b doray https://github.com/doray-raul/El-Camaron-Crudo-App-Expo-Go.git
+   git clone https://github.com/doray-raul/El-Camaron-Crudo-App-Expo-Go.git
    cd El-Camaron-Crudo-App-Expo-Go
    ```
 
@@ -86,6 +86,8 @@ Para verla en el navegador, presiona `w` en la terminal de Expo.
 | `manage.py seed_data` | Vuelve a cargar menú, tienda, inventario y usuarios (no duplica nada) |
 | `manage.py load_images` | Vuelve a poner foto a cada platillo y producto |
 | `manage.py verify` | Revisa automáticamente los 10 puntos de la API y no deja datos en la base |
+| `ACTUALIZAR_BASE.cmd` (doble clic) | Después de bajar cambios: migraciones + revisión + `verify` |
+| `INICIAR_API.cmd` (doble clic) | Levanta solo la API en `127.0.0.1:8000` (para Postman y `/admin`) |
 | `manage.py createsuperuser` | Crea otro administrador |
 
 - Panel de Django: <http://127.0.0.1:8000/admin/>

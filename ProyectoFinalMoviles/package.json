@@ -4,17 +4,11 @@
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
-    "install-deps": "npm install expo@latest && npx expo install react react-dom react-native react-native-web expo-router expo-linking expo-constants expo-status-bar react-native-safe-area-context react-native-screens @expo/metro-runtime @expo/vector-icons @react-native-async-storage/async-storage expo-image-picker && npx expo install typescript @types/react -- --save-dev",
     "start": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "clean-old": "node scripts/remove-old-files.js",
-    "prestart": "node scripts/remove-old-files.js",
-    "preandroid": "node scripts/remove-old-files.js",
-    "preios": "node scripts/remove-old-files.js",
-    "preweb": "node scripts/remove-old-files.js",
     "doctor": "npx expo-doctor"
   },
   "dependencies": {

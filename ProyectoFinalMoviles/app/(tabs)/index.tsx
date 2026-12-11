@@ -1,8 +1,11 @@
 /**
  * FILE: app/(tabs)/index.tsx  |  Route "/" (tab "Menú").
- * What it does: list of dishes with search, category chips, ordering, spice filter and pagination.
- * The admin also sees the "Agregar platillo" button (opens /dish/form).
- * API: GET /api/menu/dishes/ (listDishes), GET /api/menu/categories/, POST /api/menu/dishes/{id}/favorite/.
+ * What it does: list of dishes with search, category chips, ordering, spice filter, "Destacados"
+ * section (featured + best sellers) and pagination.
+ * The admin also sees the "Agregar platillo" button (opens /dish/form) and an "Ocultar / Mostrar"
+ * button on each card.
+ * API: GET /api/menu/dishes/ (listDishes), GET /api/menu/categories/, POST /api/menu/dishes/{id}/favorite/,
+ * POST /api/menu/dishes/{id}/toggle_availability/ (admin).
  * To add a filter: add a state here, send it in listDishes() (src/api/dishes.ts) and add it to DishFilter (filters.py).
  */
 import { Ionicons } from '@expo/vector-icons';
@@ -11,7 +14,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { getErrorMessage } from '@/api/client';
-import { toggleFavorite, listMenuCategories, listDishes } from '@/api/dishes';
+import { toggleFavorite, listMenuCategories, listDishes, toggleDishAvailability } from '@/api/dishes';
 import { CartBar } from '@/components/CartButton';
 import { Button } from '@/components/Button';
 import { Chip } from '@/components/Chip';
@@ -47,8 +50,11 @@ export default function MenuScreen() {
   const [category, setCategory] = useState<string | null>(null);
   const [ordering, setOrdering] = useState(settings.defaultOrdering);
   const [maxSpice, setMaxSpice] = useState<number | null>(null);
+  const [highlightedOnly, setHighlightedOnly] = useState(false);
   const [page, setPage] = useState(1);
   const [showFilters, setShowFilters] = useState(false);
+  // Admin: dish whose "Ocultar / Mostrar" button is working right now
+  const [togglingId, setTogglingId] = useState<number | null>(null);
 
   // Data coming from the API
   const [categories, setCategories] = useState<MenuCategory[]>([]);
@@ -69,7 +75,7 @@ export default function MenuScreen() {
   // Any filter change goes back to the first page
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearch, category, ordering, maxSpice, settings.pageSize, settings.showUnavailable]);
+  }, [debouncedSearch, category, ordering, maxSpice, highlightedOnly, settings.pageSize, settings.showUnavailable]);
 
   useEffect(() => {
     listMenuCategories()
@@ -89,6 +95,7 @@ export default function MenuScreen() {
         ordering,
         maxSpice,
         availableOnly: !settings.showUnavailable,
+        highlightedOnly,
         page,
         pageSize: settings.pageSize,
       });
@@ -98,7 +105,7 @@ export default function MenuScreen() {
     } finally {
       if (stepNumber === lastRequest.current) setLoading(false);
     }
-  }, [debouncedSearch, category, ordering, maxSpice, page, settings.pageSize, settings.showUnavailable]);
+  }, [debouncedSearch, category, ordering, maxSpice, highlightedOnly, page, settings.pageSize, settings.showUnavailable]);
 
   // useFocusEffect reloads when coming back to this tab (for example, after editing
   // a dish) and also every time a filter changes, because "load" changes.
@@ -126,16 +133,32 @@ export default function MenuScreen() {
     }
   }
 
-  /** Back to no search, no category, no spice filter and the default ordering of Settings. */
+  /** Admin: hides / shows a dish right from the list (toggle_availability custom action). */
+  async function handleToggleVisibility(dish: Dish) {
+    setTogglingId(dish.id);
+    try {
+      const { available } = await toggleDishAvailability(dish.id);
+      showToast(available ? `${dish.name} ya se muestra en el menú` : `${dish.name} quedó oculto para los clientes`);
+      await load();
+    } catch (e) {
+      showToast(getErrorMessage(e), 'error');
+    } finally {
+      setTogglingId(null);
+    }
+  }
+
+  /** Back to no search, no category, no spice filter, every dish and the default ordering of Settings. */
   function clearFilters() {
     setSearch('');
     setCategory(null);
     setOrdering(settings.defaultOrdering);
     setMaxSpice(null);
+    setHighlightedOnly(false);
   }
 
   // How many extra filters (the ones in the panel) are active, to show it on the "Filtros" button
-  const extraFilters = (ordering !== settings.defaultOrdering ? 1 : 0) + (maxSpice !== null ? 1 : 0);
+  const extraFilters =
+    (ordering !== settings.defaultOrdering ? 1 : 0) + (maxSpice !== null ? 1 : 0) + (highlightedOnly ? 1 : 0);
   const hasFilters = extraFilters > 0 || category !== null || search.trim() !== '';
   const totalPages = result ? Math.max(1, Math.ceil(result.count / settings.pageSize)) : 1;
 
@@ -222,6 +245,19 @@ export default function MenuScreen() {
                   />
                 ))}
               </View>
+              <Text style={styles.panelTitle}>Destacados</Text>
+              <View style={styles.options}>
+                <Chip text="Todos los platillos" active={!highlightedOnly} onPress={() => setHighlightedOnly(false)} />
+                <Chip
+                  text="Solo destacados"
+                  icon="star-outline"
+                  active={highlightedOnly}
+                  onPress={() => setHighlightedOnly(true)}
+                />
+              </View>
+              <Text style={styles.panelHelp}>
+                Los que recomienda la casa y los más vendidos (esos se destacan solos).
+              </Text>
               <View style={styles.panelButtons}>
                 <Button text="Limpiar filtros" icon="refresh" variant="outline" small onPress={clearFilters} />
                 <Button text="Listo" variant="secondary" small onPress={() => setShowFilters(false)} />
@@ -250,7 +286,13 @@ export default function MenuScreen() {
             result.count > 0 ? (
               <View style={styles.summary}>
                 <Text style={styles.summaryText}>
-                  {result.count === 1 ? '1 platillo encontrado' : `${result.count} platillos encontrados`}
+                  {highlightedOnly
+                    ? result.count === 1
+                      ? '1 platillo destacado'
+                      : `${result.count} platillos destacados`
+                    : result.count === 1
+                      ? '1 platillo encontrado'
+                      : `${result.count} platillos encontrados`}
                 </Text>
                 {hasFilters && (
                   <Pressable onPress={clearFilters} hitSlop={6}>
@@ -266,6 +308,8 @@ export default function MenuScreen() {
                 dish={item}
                 onPress={() => router.push(`/dish/${item.id}`)}
                 onFavorite={() => handleFavorite(item)}
+                onToggleVisibility={isAdmin ? () => handleToggleVisibility(item) : undefined}
+                togglingVisibility={togglingId === item.id}
               />
             </View>
           )}
@@ -390,6 +434,10 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '800',
     color: colors.secondary,
+  },
+  panelHelp: {
+    fontSize: 12,
+    color: colors.textMuted,
   },
   options: {
     flexDirection: 'row',

@@ -11,6 +11,7 @@ export interface DishFilters {
   ordering: string;
   maxSpice: number | null;
   availableOnly: boolean;
+  highlightedOnly: boolean; // "Destacados" section: featured by the admin + best sellers
   page: number;
   pageSize: number;
 }
@@ -28,6 +29,7 @@ export function listDishes(filters: DishFilters) {
       ordering: filters.ordering,
       max_spice: filters.maxSpice,
       available: filters.availableOnly ? 'true' : undefined,
+      highlighted: filters.highlightedOnly ? 'true' : undefined,
       page: filters.page,
       page_size: filters.pageSize,
     },
@@ -66,6 +68,20 @@ export function toggleDishAvailability(id: number) {
   });
 }
 
+/** Quick admin switches of a dish (the detail screen buttons). */
+export interface DishFlags {
+  featured?: boolean; // "Destacar platillo"
+  few_left?: boolean; // "Avisar que quedan pocos"
+}
+
+/**
+ * PATCH /api/menu/dishes/{id}/ with JSON: changes only the switches that are sent.
+ * Returns the whole dish again (with is_best_seller and low_stock already recalculated).
+ */
+export function updateDishFlags(id: number, flags: DishFlags) {
+  return request<Dish>(`/menu/dishes/${id}/`, { method: 'PATCH', body: flags });
+}
+
 /** DELETE /api/menu/dishes/{id}/ (admin). The API refuses it if an order uses the dish. */
 export function deleteDish(id: number) {
   return request<void>(`/menu/dishes/${id}/`, { method: 'DELETE' });
@@ -80,6 +96,7 @@ export interface DishInput {
   spice: number;
   featured: boolean;
   available: boolean;
+  fewLeft: boolean; // "Quedan pocos" label for the customers
   image: SelectedImage | null; // null = the image was not changed
 }
 
@@ -95,6 +112,7 @@ export async function saveDish(data: DishInput, id?: number) {
   form.append('spice', String(data.spice));
   form.append('featured', String(data.featured));
   form.append('available', String(data.available));
+  form.append('few_left', String(data.fewLeft));
   if (data.image) await appendImage(form, data.image);
 
   if (id) {

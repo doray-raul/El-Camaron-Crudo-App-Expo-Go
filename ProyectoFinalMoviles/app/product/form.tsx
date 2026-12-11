@@ -213,7 +213,9 @@ export default function ProductFormScreen() {
           <View style={styles.row}>
             <View style={styles.flex}>
               <Text style={styles.label}>Destacado</Text>
-              <Text style={styles.help}>Aparece primero y con una etiqueta amarilla.</Text>
+              <Text style={styles.help}>
+                Aparece primero, con etiqueta amarilla y en la sección Destacados. Los más vendidos se destacan solos.
+              </Text>
             </View>
             <Switch
               value={featured}
@@ -225,7 +227,9 @@ export default function ProductFormScreen() {
           <View style={styles.row}>
             <View style={styles.flex}>
               <Text style={styles.label}>Disponible</Text>
-              <Text style={styles.help}>Si lo apagas, se ve en la tienda pero no se puede comprar.</Text>
+              <Text style={styles.help}>
+                Si lo apagas, los clientes ya no lo ven en la tienda. Tú lo sigues viendo para volver a activarlo.
+              </Text>
             </View>
             <Switch
               value={available}

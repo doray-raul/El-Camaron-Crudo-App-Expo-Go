@@ -145,6 +145,12 @@ MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 MAX_UPLOAD_SIZE = 2 * 1024 * 1024  # 2 MB
 
+# Business rules shown in the app (labels of the menu and the store)
+# How many dishes and how many store products are featured automatically because they sell the most
+BEST_SELLERS_COUNT = 5
+# A dish shows "¡Quedan pocos!" when the inventory only covers this many servings or fewer
+LOW_STOCK_SERVINGS = 5
+
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
         'rest_framework.authentication.TokenAuthentication',

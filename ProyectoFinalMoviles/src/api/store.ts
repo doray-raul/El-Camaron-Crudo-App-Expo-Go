@@ -10,13 +10,14 @@ export interface ProductFilters {
   category: string | null;
   ordering: string;
   inStockOnly: boolean;
+  highlightedOnly: boolean; // "Destacados" section: featured by the admin + best sellers
   page: number;
   pageSize: number;
 }
 
 /**
  * GET /api/store/products/
- * The filters come from ProductFilter (filters.py): category, in_stock, min_price, max_price.
+ * The filters come from ProductFilter (filters.py): category, in_stock, highlighted, min_price, max_price.
  */
 export function listProducts(filters: ProductFilters) {
   return request<Page<Product>>('/store/products/', {
@@ -25,6 +26,7 @@ export function listProducts(filters: ProductFilters) {
       category: filters.category,
       ordering: filters.ordering,
       in_stock: filters.inStockOnly ? 'true' : undefined,
+      highlighted: filters.highlightedOnly ? 'true' : undefined,
       page: filters.page,
       page_size: filters.pageSize,
     },
@@ -47,6 +49,14 @@ export function toggleProductAvailability(id: number) {
   return request<{ id: number; available: boolean }>(`/store/products/${id}/toggle_availability/`, {
     method: 'POST',
   });
+}
+
+/**
+ * PATCH /api/store/products/{id}/ with JSON (admin): "Destacar producto" / "Quitar de destacados".
+ * Returns the whole product again (with is_best_seller already recalculated).
+ */
+export function setProductFeatured(id: number, featured: boolean) {
+  return request<Product>(`/store/products/${id}/`, { method: 'PATCH', body: { featured } });
 }
 
 /** DELETE /api/store/products/{id}/ (admin). The API refuses it if an order uses it. */
@@ -116,6 +126,14 @@ export function adjustStock(id: number, quantity: number) {
     `/store/variants/${id}/adjust_stock/`,
     { method: 'POST', body: { quantity } },
   );
+}
+
+/**
+ * PATCH /api/store/variants/{id}/ {"min_stock": n} (admin): from how many pieces on the customer
+ * sees "¡Últimas piezas!" and the dashboard shows the size in "Alertas de inventario".
+ */
+export function setMinStock(id: number, minStock: number) {
+  return request<FullVariant>(`/store/variants/${id}/`, { method: 'PATCH', body: { min_stock: minStock } });
 }
 
 /** GET /api/store/variants/low_stock/ -> variants that need restocking. */

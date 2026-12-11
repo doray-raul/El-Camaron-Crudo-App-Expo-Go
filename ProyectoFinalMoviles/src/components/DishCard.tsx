@@ -1,9 +1,12 @@
 /**
  * FILE: src/components/DishCard.tsx  |  Dish card of the menu and favorites lists.
+ * Labels: "Destacado" / "Más vendido" (top-left) and one notice at the bottom of the photo:
+ * hidden by the admin > not available now (inventory) > "¡Quedan pocos!".
  */
 import { Ionicons } from '@expo/vector-icons';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { CardNotice, CardTags, VisibilityButton } from './Badges';
 import { SpiceLevel } from './SpiceLevel';
 import { colors, spacing, radius } from '@/theme';
 import { Dish } from '@/types';
@@ -13,6 +16,9 @@ interface Props {
   dish: Dish;
   onPress: () => void;
   onFavorite: () => void;
+  // Admin only: quick "Ocultar / Mostrar" button (not passed = not shown)
+  onToggleVisibility?: () => void;
+  togglingVisibility?: boolean;
 }
 
 /**
@@ -22,9 +28,9 @@ interface Props {
  *
  * Note: the whole card is NOT a Pressable. In the browser every Pressable becomes a <button>
  * and HTML does not allow a button inside another, so the top part and the two bottom buttons
- * are separate Pressables, next to each other.
+ * are separate Pressables, next to each other. The admin "Ocultar" button is one more sibling.
  */
-export function DishCard({ dish, onPress, onFavorite }: Props) {
+export function DishCard({ dish, onPress, onFavorite, onToggleVisibility, togglingVisibility }: Props) {
   return (
     <View style={styles.card}>
       {/* Top part: photo and information. Tapping it opens the detail */}
@@ -44,18 +50,16 @@ export function DishCard({ dish, onPress, onFavorite }: Props) {
             </View>
           )}
 
-          {dish.featured && (
-            <View style={styles.featured}>
-              <Ionicons name="star" size={12} color={colors.textOnAccent} />
-              <Text style={styles.featuredText}>Destacado</Text>
-            </View>
-          )}
+          <CardTags featured={dish.featured} bestSeller={dish.is_best_seller} />
 
-          {!dish.available_now && (
-            <View style={styles.soldOut}>
-              <Text style={styles.soldOutText}>No disponible por ahora</Text>
-            </View>
-          )}
+          {/* Only one notice at a time, the most important first */}
+          {!dish.available ? (
+            <CardNotice text="Oculto: los clientes no lo ven" icon="eye-off-outline" />
+          ) : !dish.available_now ? (
+            <CardNotice text="No disponible por ahora" />
+          ) : dish.low_stock ? (
+            <CardNotice text="¡Quedan pocos!" icon="hourglass-outline" tone="warning" />
+          ) : null}
         </View>
 
         <View style={styles.body}>
@@ -73,6 +77,10 @@ export function DishCard({ dish, onPress, onFavorite }: Props) {
           </View>
         </View>
       </Pressable>
+
+      {onToggleVisibility && (
+        <VisibilityButton visible={dish.available} loading={togglingVisibility} onPress={onToggleVisibility} />
+      )}
 
       {/* Bottom part: the two buttons, each one independent */}
       <View style={styles.actions}>
@@ -126,37 +134,6 @@ const styles = StyleSheet.create({
   noImageText: {
     fontSize: 12,
     color: colors.textMuted,
-  },
-  featured: {
-    position: 'absolute',
-    top: spacing.s,
-    left: spacing.s,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: colors.accent,
-    borderRadius: 999,
-    paddingHorizontal: spacing.s,
-    paddingVertical: 4,
-  },
-  featuredText: {
-    color: colors.textOnAccent,
-    fontSize: 11,
-    fontWeight: '800',
-  },
-  soldOut: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: 'rgba(28, 29, 33, 0.75)',
-    paddingVertical: 6,
-    alignItems: 'center',
-  },
-  soldOutText: {
-    color: colors.white,
-    fontSize: 12,
-    fontWeight: '700',
   },
   body: {
     padding: spacing.m,

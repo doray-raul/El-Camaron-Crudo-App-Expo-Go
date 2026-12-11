@@ -2,7 +2,7 @@
  * FILE: src/api/orders.ts  |  Order and statistics endpoints (/api/orders/, /api/stats/).
  */
 import { request } from './client';
-import { OrderStatus, Stats, Page, Order } from '@/types';
+import { OrderStatus, OrdersSummary, Stats, Page, Order } from '@/types';
 
 /** An order line: it has a presentation (food) OR a variant (merch), never both. */
 export type NewOrderLine = { presentation: number; quantity: number } | { product_variant: number; quantity: number };
@@ -39,6 +39,14 @@ export function changeOrderStatus(id: number, status: OrderStatus) {
     method: 'POST',
     body: { status },
   });
+}
+
+/**
+ * GET /api/orders/summary/ -> counts by status + the newest orders (id and status only).
+ * The order notifications (OrderAlertsContext) ask for it every few seconds; it is very light.
+ */
+export function getOrdersSummary() {
+  return request<OrdersSummary>('/orders/summary/');
 }
 
 /** GET /api/stats/ (admin only) -> business summary for the dashboard. */
