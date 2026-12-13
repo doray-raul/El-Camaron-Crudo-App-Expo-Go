@@ -55,7 +55,7 @@ if (-not $ok) {
 
 # 6. Levantar la API en otra ventana, escuchando en toda la red
 Write-Host 'Levantando la API en otra ventana...'
-$apiCmd = "Set-Location '$api'; `$host.UI.RawUI.WindowTitle = 'API Django (no cerrar)'; .\.venv\Scripts\python.exe manage.py migrate; .\.venv\Scripts\python.exe manage.py runserver 0.0.0.0:8000"
+$apiCmd = "Set-Location '$api'; `$host.UI.RawUI.WindowTitle = 'API Django (no cerrar)'; .\.venv\Scripts\python.exe manage.py create_db; .\.venv\Scripts\python.exe manage.py migrate; .\.venv\Scripts\python.exe manage.py runserver 0.0.0.0:8000"
 Start-Process powershell -ArgumentList '-NoExit', '-ExecutionPolicy', 'Bypass', '-Command', $apiCmd
 
 # 7. Dependencias de la app (solo si faltan)

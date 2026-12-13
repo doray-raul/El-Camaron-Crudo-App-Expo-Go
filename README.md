@@ -18,6 +18,7 @@ La app nunca toca la base de datos: todo lo pide a la API por HTTP con un token.
 - **Windows** (los scripts `.ps1` / `.bat` son para Windows; en Mac o Linux usa los comandos manuales de abajo).
 - **Python 3.12 o más nuevo** (Django 6.1 lo necesita). Al instalarlo, marca "Add Python to PATH".
 - **Node.js LTS** — <https://nodejs.org>
+- **PostgreSQL 16 o más nuevo** — <https://www.postgresql.org/download/windows/>. Guarda la contraseña del usuario `postgres`: va en `CamaronCrudo/.env` (copia `.env.example`).
 - **Git** — <https://git-scm.com>
 - **Expo Go** en el celular, actualizado desde la Play Store o la App Store.
 - Internet la primera vez (para instalar dependencias y descargar las fotos de los platillos).
@@ -101,6 +102,8 @@ cd CamaronCrudo
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+cp .env.example .env          # pon la contraseña de PostgreSQL en DB_PASSWORD
+python manage.py create_db
 python manage.py migrate
 python manage.py seed_data
 python manage.py runserver 0.0.0.0:8000
