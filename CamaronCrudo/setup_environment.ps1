@@ -31,10 +31,18 @@ Write-Host 'Instalando dependencias...'
 & $python -m pip install --upgrade pip
 & $python -m pip install -r requirements.txt
 
-# 4. Apply the migrations in case a table is missing
+# 4. PostgreSQL: the .env file holds the connection data (user, password). Create it from the example.
+if (-not (Test-Path '.env')) {
+    Copy-Item '.env.example' '.env'
+    Write-Host 'Se creo el archivo .env. Abrelo, pon la contrasena de PostgreSQL en DB_PASSWORD y vuelve a correr este script.' -ForegroundColor Yellow
+    exit 1
+}
+
+# 5. Create the PostgreSQL database (if it does not exist) and apply the migrations (creates the tables)
+& $python manage.py create_db
 & $python manage.py migrate
 
-# 5. Put a photo on every dish and product (downloads the food photos the first time)
+# 6. Put a photo on every dish and product (downloads the food photos the first time)
 # seed_data loads the menu, store, inventory and the test users (admin / cliente),
 # and runs load_images at the end. It can be run again: it does not duplicate anything.
 & $python manage.py seed_data

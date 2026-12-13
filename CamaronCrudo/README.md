@@ -2,6 +2,16 @@
 
 > The code and comments are in English. Texts shown to users (error messages, admin labels) stay in Spanish.
 
+## Database: PostgreSQL
+
+The API uses **PostgreSQL** (not SQLite). Before the first run:
+1. Install PostgreSQL on the PC (the Windows installer from postgresql.org; remember the password of the `postgres` user).
+2. Copy `.env.example` as `.env` and put that password in `DB_PASSWORD`.
+3. `python manage.py create_db` creates the `camaron_crudo` database, `python manage.py migrate` creates the tables and `python manage.py seed_data` loads the data. (`setup_environment.ps1` does all of this.)
+
+The connection is configured in `camaron/settings.py` -> `DATABASES` (engine `django.db.backends.postgresql`, driver `psycopg`).
+You can look at the tables with pgAdmin (installed with PostgreSQL) or `psql -U postgres -d camaron_crudo`.
+
 ## How to run it
 
 | What | How |
@@ -49,7 +59,6 @@ catalog/                 The only app: menu, store, inventory and orders
   management/commands/   seed_data, load_images, verify (python manage.py <name>)
   seed_images/           Merch photos used by load_images
 media/                   Uploaded photos (dishes, store, gallery)
-db.sqlite3               Database
 ```
 
 ## If you are asked to change something

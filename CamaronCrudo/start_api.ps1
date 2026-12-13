@@ -20,6 +20,7 @@ if (-not (Test-Path $python)) {
     exit 1
 }
 
+& $python manage.py create_db
 & $python manage.py migrate
 & $python manage.py load_images
 

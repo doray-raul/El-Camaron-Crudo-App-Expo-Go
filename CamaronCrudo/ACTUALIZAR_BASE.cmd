@@ -4,7 +4,9 @@ rem Doble clic despues de bajar cambios del proyecto. El resultado queda en actu
 chcp 65001 >nul
 set PYTHONIOENCODING=utf-8
 cd /d "%~dp0"
-echo === migrate === > actualizar_base.log
+echo === create_db === > actualizar_base.log
+".venv\Scripts\python.exe" manage.py create_db >> actualizar_base.log 2>&1
+echo === migrate === >> actualizar_base.log
 ".venv\Scripts\python.exe" manage.py migrate >> actualizar_base.log 2>&1
 echo === check === >> actualizar_base.log
 ".venv\Scripts\python.exe" manage.py check >> actualizar_base.log 2>&1
